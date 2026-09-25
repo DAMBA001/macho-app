@@ -18,19 +18,13 @@ class ScannerReadinessService
         'identity' => '/system identity print',
     ];
 
-    private const FORBIDDEN_PATHS = [
-        '/ip hotspot',
-        '/ppp',
-        '/queue',
-        '/ip firewall',
-        '/ip pool',
-        '/radius',
-        '/system script',
-        '/system scheduler',
-        '/ip dhcp-server set',
+    private const APPROVED_OPTIONAL_READ_ONLY_COMMANDS = [
+        '/ip hotspot active print terse without-paging proplist=mac-address,address,server,login-by',
+        '/ip hotspot host print terse without-paging proplist=mac-address,address,to-address,server,bridge-port',
+        '/ip hotspot ip-binding print terse without-paging proplist=mac-address,address,to-address,server,type,disabled',
+        '/ppp active print terse without-paging proplist=caller-id,address,service',
+        '/ip neighbor print terse without-paging proplist=mac-address,address,identity,board,version,interface',
     ];
-
-    private const FORBIDDEN_OPERATIONS = ['add', 'set', 'remove', 'enable', 'disable'];
 
     public function scannerMode(): string
     {
@@ -54,49 +48,49 @@ class ScannerReadinessService
 
     public function configuredCommands(): array
     {
-        if (! $this->scriptExists()) {
-            return [];
-        }
+        return $this->extractCommandMap('READ_ONLY_COMMANDS');
+    }
 
-        $source = (string) file_get_contents($this->scriptPath());
-
-        if (! preg_match('/READ_ONLY_COMMANDS\s*=\s*\{(?P<body>.*?)\n\}/s', $source, $match)) {
-            return [];
-        }
-
-        preg_match_all('/"([^"]+)"\s*:\s*"([^"]+)"/', $match['body'], $commands, PREG_SET_ORDER);
-
-        return collect($commands)
-            ->mapWithKeys(fn (array $command) => [$command[1] => $command[2]])
-            ->all();
+    public function configuredOptionalCommands(): array
+    {
+        return $this->extractCommandMap('OPTIONAL_READ_ONLY_COMMANDS');
     }
 
     public function commandListMatchesAllowed(): bool
     {
-        return $this->configuredCommands() === self::ALLOWED_COMMANDS;
+        return $this->configuredCommands() === self::ALLOWED_COMMANDS
+            && $this->commandSafetyFindings($this->configuredOptionalCommands()) === [];
     }
 
     public function forbiddenCommandFindings(): array
     {
+        return $this->commandSafetyFindings(array_merge(
+            $this->configuredCommands(),
+            $this->configuredOptionalCommands()
+        ));
+    }
+
+    public function commandSafetyFindings(array $commands): array
+    {
         $findings = [];
 
-        foreach ($this->configuredCommands() as $key => $command) {
-            $lowerCommand = strtolower($command);
-
-            foreach (self::FORBIDDEN_PATHS as $path) {
-                if (str_contains($lowerCommand, $path)) {
-                    $findings[] = $key . ': forbidden path ' . $path;
-                }
+        foreach ($commands as $key => $command) {
+            if (! is_string($command)) {
+                $findings[] = $key . ': command must be a string';
+                continue;
             }
 
-            foreach (self::FORBIDDEN_OPERATIONS as $operation) {
-                if (preg_match('/(^|\s)' . preg_quote($operation, '/') . '(\s|$)/i', $command)) {
-                    $findings[] = $key . ': forbidden operation ' . $operation;
-                }
+            $approvedCommands = array_merge(
+                array_values(self::ALLOWED_COMMANDS),
+                self::APPROVED_OPTIONAL_READ_ONLY_COMMANDS
+            );
+
+            if (! in_array($command, $approvedCommands, true)) {
+                $findings[] = $key . ': command does not exactly match an approved read-only command';
             }
         }
 
-        return $findings;
+        return array_values(array_unique($findings));
     }
 
     public function pythonCheck(): array
@@ -125,6 +119,7 @@ class ScannerReadinessService
             'python' => $python,
             'paramiko' => $paramiko,
             'commands' => $this->configuredCommands(),
+            'optional_commands' => $this->configuredOptionalCommands(),
             'allowed_commands' => self::ALLOWED_COMMANDS,
             'command_list_matches_allowed' => $this->commandListMatchesAllowed(),
             'forbidden_findings' => $this->forbiddenCommandFindings(),
@@ -148,5 +143,25 @@ class ScannerReadinessService
                 'message' => 'Unable to run configured Python binary.',
             ];
         }
+    }
+
+    private function extractCommandMap(string $constant): array
+    {
+        if (! $this->scriptExists()) {
+            return [];
+        }
+
+        $source = (string) file_get_contents($this->scriptPath());
+        $pattern = '/' . preg_quote($constant, '/') . '\s*=\s*\{(?P<body>.*?)\n\}/s';
+
+        if (! preg_match($pattern, $source, $match)) {
+            return [];
+        }
+
+        preg_match_all('/"([^"]+)"\s*:\s*"([^"]+)"/', $match['body'], $commands, PREG_SET_ORDER);
+
+        return collect($commands)
+            ->mapWithKeys(fn (array $command) => [$command[1] => $command[2]])
+            ->all();
     }
 }

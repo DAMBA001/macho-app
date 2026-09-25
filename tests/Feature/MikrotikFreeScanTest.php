@@ -109,6 +109,12 @@ class MikrotikFreeScanTest extends TestCase
         $this->assertDatabaseCount('mikrotik_fingerprints', 1);
         $this->assertDatabaseCount('free_scan_attempts', 1);
         $this->assertSame('field_scan', $scanResult->scan_type);
+        $this->assertSame(1, $scanResult->raw_summary_json['evidence_schema_version']);
+        $this->assertSame('collected', $scanResult->raw_summary_json['source_status']['bridge_hosts']['status']);
+        $this->assertSame('not_collected', $scanResult->raw_summary_json['source_status']['hotspot_active']['status']);
+        $this->assertSame('not_collected', $scanResult->raw_summary_json['source_status']['ppp_active']['status']);
+        $this->assertSame('not_collected', $scanResult->raw_summary_json['source_status']['ip_neighbors']['status']);
+        $this->assertSame([], $scanResult->raw_summary_json['evidence']);
 
         $response2 = $this->actingAs($user)
             ->post(route('mikrotik-devices.free-scan', [$site, $device]));

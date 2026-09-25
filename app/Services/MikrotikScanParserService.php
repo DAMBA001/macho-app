@@ -4,6 +4,24 @@ namespace App\Services;
 
 class MikrotikScanParserService
 {
+    private const SOURCE_STATUSES = [
+        'collected',
+        'empty',
+        'unsupported',
+        'denied',
+        'timed_out',
+        'error',
+        'not_collected',
+    ];
+
+    private const SAFE_EVIDENCE_FIELDS = [
+        'hotspot_active' => ['mac_address', 'address', 'server', 'login_by'],
+        'hotspot_hosts' => ['mac_address', 'address', 'to_address', 'server', 'bridge_port'],
+        'hotspot_ip_bindings' => ['mac_address', 'address', 'to_address', 'server', 'type', 'disabled'],
+        'ppp_active' => ['caller_id', 'address', 'service'],
+        'ip_neighbors' => ['mac_address', 'address', 'identity', 'platform', 'board', 'version', 'interface', 'interface_name', 'discovered_by', 'system_caps'],
+    ];
+
     public function parse(array $scannerResult): array
     {
         if (! ($scannerResult['success'] ?? false)) {
@@ -57,6 +75,11 @@ class MikrotikScanParserService
             'success' => true,
             'mode' => 'real',
             'duration_ms' => $scannerResult['duration_ms'] ?? 0,
+            'evidence_schema_version' => isset($scannerResult['evidence_schema_version'])
+                ? max(1, (int) $scannerResult['evidence_schema_version'])
+                : null,
+            'source_status' => $this->sanitizeSourceStatus($scannerResult['source_status'] ?? []),
+            'evidence' => $this->sanitizeEvidence($scannerResult['evidence'] ?? []),
             'gateway' => [
                 'router_identity' => $identity ?: 'Unknown MikroTik',
                 'board_name' => $resource['board_name'] ?? null,
@@ -459,5 +482,75 @@ class MikrotikScanParserService
         $last = $parts[3] ?? null;
 
         return in_array($last, [1, 2, 253, 254], true);
+    }
+
+    private function sanitizeSourceStatus(mixed $sourceStatus): array
+    {
+        if (! is_array($sourceStatus)) {
+            return [];
+        }
+
+        $sanitized = [];
+
+        foreach ($sourceStatus as $source => $metadata) {
+            if (! is_string($source) || ! is_array($metadata)) {
+                continue;
+            }
+
+            $status = $metadata['status'] ?? null;
+            if (! is_string($status) || ! in_array($status, self::SOURCE_STATUSES, true)) {
+                continue;
+            }
+
+            $entry = ['status' => $status];
+
+            foreach (['row_count', 'duration_ms'] as $numericField) {
+                if (isset($metadata[$numericField]) && is_numeric($metadata[$numericField])) {
+                    $entry[$numericField] = max(0, (int) $metadata[$numericField]);
+                }
+            }
+
+            if (isset($metadata['error_category']) && is_string($metadata['error_category'])) {
+                $entry['error_category'] = substr(preg_replace('/[^a-z0-9_-]/i', '', $metadata['error_category']) ?? '', 0, 64);
+            }
+
+            $sanitized[$source] = $entry;
+        }
+
+        return $sanitized;
+    }
+
+    private function sanitizeEvidence(mixed $evidence): array
+    {
+        if (! is_array($evidence)) {
+            return [];
+        }
+
+        $sanitized = [];
+
+        foreach (self::SAFE_EVIDENCE_FIELDS as $source => $safeFields) {
+            $rows = $evidence[$source] ?? null;
+            if (! is_array($rows)) {
+                continue;
+            }
+
+            $sanitized[$source] = collect($rows)
+                ->filter(fn ($row) => is_array($row))
+                ->take(2000)
+                ->map(function (array $row) use ($safeFields): array {
+                    return collect($row)
+                        ->only($safeFields)
+                        ->map(fn ($value) => is_scalar($value) || $value === null
+                            ? substr((string) $value, 0, 512)
+                            : null)
+                        ->filter(fn ($value) => $value !== null)
+                        ->all();
+                })
+                ->filter()
+                ->values()
+                ->all();
+        }
+
+        return $sanitized;
     }
 }

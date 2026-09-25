@@ -1,5 +1,7 @@
 import argparse
 import json
+import re
+import shlex
 import socket
 import sys
 import time
@@ -27,12 +29,217 @@ READ_ONLY_COMMANDS = {
     "identity": "/system identity print",
 }
 
+OPTIONAL_READ_ONLY_COMMANDS = {
+}
 
-def run_command(ssh, command, timeout=15):
+OPTIONAL_SAFE_FIELDS = {
+}
+
+EVIDENCE_SCHEMA_VERSION = 1
+OPTIONAL_SOURCE_NAMES = (
+    "hotspot_active",
+    "hotspot_hosts",
+    "hotspot_ip_bindings",
+    "ppp_active",
+    "ip_neighbors",
+)
+SOURCE_STATUS_KEYS = {
+    "arp": "arp_entries",
+}
+ALLOWED_SOURCE_STATUSES = {
+    "collected",
+    "empty",
+    "unsupported",
+    "denied",
+    "timed_out",
+    "error",
+    "not_collected",
+}
+APPROVED_OPTIONAL_READ_ONLY_COMMANDS = frozenset({
+    "/ip hotspot active print terse without-paging proplist=mac-address,address,server,login-by",
+    "/ip hotspot host print terse without-paging proplist=mac-address,address,to-address,server,bridge-port",
+    "/ip hotspot ip-binding print terse without-paging proplist=mac-address,address,to-address,server,type,disabled",
+    "/ppp active print terse without-paging proplist=caller-id,address,service",
+    "/ip neighbor print terse without-paging proplist=mac-address,address,identity,board,version,interface",
+})
+APPROVED_READ_ONLY_COMMANDS = frozenset(READ_ONLY_COMMANDS.values()) | APPROVED_OPTIONAL_READ_ONLY_COMMANDS
+CORE_COMMAND_TIMEOUT_SECONDS = 15
+OPTIONAL_COMMAND_TIMEOUT_SECONDS = 8
+CORE_MAX_OUTPUT_BYTES = 1024 * 1024
+OPTIONAL_MAX_OUTPUT_BYTES = 128 * 1024
+MAX_OPTIONAL_ROWS = 2000
+
+
+class OutputLimitExceeded(RuntimeError):
+    pass
+
+
+class UnsafeCommandError(RuntimeError):
+    pass
+
+
+def redact_sensitive_text(value):
+    text = str(value or "")
+    patterns = (
+        r"(?i)\b(password|passwd|secret|token|credential|api[-_]?key|private[-_]?key)"
+        r"(\s*[=:]\s*)(\"[^\"]*\"|'[^']*'|\S+)",
+        r"(?i)--password(?:-stdin)?\s+\S+",
+    )
+
+    text = re.sub(patterns[0], r"\1\2[redacted]", text)
+    text = re.sub(patterns[1], "--password [redacted]", text)
+    return text.strip()
+
+
+def is_safe_read_only_command(command):
+    return isinstance(command, str) and command in APPROVED_READ_ONLY_COMMANDS
+
+
+def read_bounded(stream, max_output_bytes):
+    payload = stream.read(max_output_bytes + 1)
+    truncated = len(payload) > max_output_bytes
+    payload = payload[:max_output_bytes]
+    return payload.decode("utf-8", errors="ignore").strip(), truncated
+
+
+def run_command(ssh, command, timeout=CORE_COMMAND_TIMEOUT_SECONDS, max_output_bytes=CORE_MAX_OUTPUT_BYTES):
+    if not is_safe_read_only_command(command):
+        raise UnsafeCommandError("Scanner command safety validation failed.")
+
     stdin, stdout, stderr = ssh.exec_command(command, timeout=timeout)
-    output = stdout.read().decode("utf-8", errors="ignore")
-    error = stderr.read().decode("utf-8", errors="ignore")
-    return output.strip(), error.strip()
+
+    for stream in (stdout, stderr):
+        channel = getattr(stream, "channel", None)
+        if channel is not None and hasattr(channel, "settimeout"):
+            channel.settimeout(timeout)
+
+    output, output_truncated = read_bounded(stdout, max_output_bytes)
+    error, error_truncated = read_bounded(stderr, max_output_bytes)
+    return output, redact_sensitive_text(error), output_truncated or error_truncated
+
+
+def row_count(output):
+    return len([line for line in str(output or "").splitlines() if line.strip()])
+
+
+def error_category(error):
+    lower = str(error or "").lower()
+
+    if any(value in lower for value in ("permission denied", "not enough permissions", "not permitted", "access denied")):
+        return "denied"
+
+    if any(value in lower for value in ("bad command name", "no such command", "unknown command", "expected end of command")):
+        return "unsupported"
+
+    return "error"
+
+
+def source_status(status, rows=0, duration_ms=0, category=None):
+    normalized_status = status if status in ALLOWED_SOURCE_STATUSES else "error"
+    result = {
+        "status": normalized_status,
+        "row_count": max(0, int(rows)),
+        "duration_ms": max(0, int(duration_ms)),
+    }
+
+    if category:
+        result["error_category"] = str(category)
+
+    return result
+
+
+def sanitize_terse_rows(output, safe_fields):
+    rows = []
+
+    for line in str(output or "").splitlines():
+        if not line.strip():
+            continue
+
+        row = {}
+        try:
+            tokens = shlex.split(line, posix=True)
+        except ValueError:
+            tokens = line.split()
+
+        for token in tokens:
+            if "=" not in token:
+                continue
+
+            key, value = token.split("=", 1)
+            output_key = safe_fields.get(key)
+            if output_key:
+                row[output_key] = value
+
+        if row:
+            rows.append(row)
+
+        if len(rows) >= MAX_OPTIONAL_ROWS:
+            break
+
+    return rows
+
+
+def execute_optional_command(ssh, source, specification):
+    command = str(specification.get("command", ""))
+    safe_fields = specification.get("safe_fields", {})
+    started = time.monotonic()
+
+    if not is_safe_read_only_command(command):
+        return source_status("error", category="unsafe_command"), []
+
+    try:
+        output, error, output_truncated = run_command(
+            ssh,
+            command,
+            timeout=OPTIONAL_COMMAND_TIMEOUT_SECONDS,
+            max_output_bytes=OPTIONAL_MAX_OUTPUT_BYTES,
+        )
+    except (socket.timeout, TimeoutError):
+        duration_ms = int((time.monotonic() - started) * 1000)
+        return source_status("timed_out", duration_ms=duration_ms, category="timeout"), []
+    except Exception:
+        duration_ms = int((time.monotonic() - started) * 1000)
+        return source_status("error", duration_ms=duration_ms, category="command_error"), []
+
+    duration_ms = int((time.monotonic() - started) * 1000)
+
+    if output_truncated:
+        return source_status("error", duration_ms=duration_ms, category="output_limit"), []
+
+    if error:
+        category = error_category(error)
+        return source_status(category, duration_ms=duration_ms, category=category), []
+
+    if not output.strip():
+        return source_status("empty", duration_ms=duration_ms), []
+
+    rows = sanitize_terse_rows(output, safe_fields)
+
+    if row_count(output) > MAX_OPTIONAL_ROWS:
+        return source_status("error", duration_ms=duration_ms, category="row_limit"), []
+
+    return source_status("collected", rows=len(rows), duration_ms=duration_ms), rows
+
+
+def collect_optional_sources(ssh):
+    statuses = {
+        source: source_status("not_collected")
+        for source in OPTIONAL_SOURCE_NAMES
+    }
+    evidence = {}
+
+    for source, command in OPTIONAL_READ_ONLY_COMMANDS.items():
+        specification = {
+            "command": command,
+            "safe_fields": OPTIONAL_SAFE_FIELDS.get(source, {}),
+        }
+        status, rows = execute_optional_command(ssh, source, specification)
+        statuses[source] = status
+
+        if status["status"] in {"collected", "empty"}:
+            evidence[source] = rows
+
+    return statuses, evidence
 
 
 def scan_mikrotik(host, port, username, password, mode="full"):
@@ -48,6 +255,15 @@ def scan_mikrotik(host, port, username, password, mode="full"):
             "username": username,
         },
         "mode": mode,
+        "evidence_schema_version": EVIDENCE_SCHEMA_VERSION,
+        "source_status": {
+            SOURCE_STATUS_KEYS.get(source, source): source_status("not_collected")
+            for source in READ_ONLY_COMMANDS
+        } | {
+            source: source_status("not_collected")
+            for source in OPTIONAL_SOURCE_NAMES
+        },
+        "evidence": {},
         "raw": {},
         "summary": {
             "router_identity": None,
@@ -62,6 +278,20 @@ def scan_mikrotik(host, port, username, password, mode="full"):
         },
         "duration_ms": None,
     }
+
+    commands = READ_ONLY_COMMANDS if mode == "full" else {
+        "identity": READ_ONLY_COMMANDS["identity"],
+    }
+    commands_to_validate = list(commands.values())
+
+    if mode == "full":
+        commands_to_validate.extend(OPTIONAL_READ_ONLY_COMMANDS.values())
+
+    if any(not is_safe_read_only_command(command) for command in commands_to_validate):
+        result["error"] = "Scanner command safety validation failed."
+        result["stage"] = "command_validation"
+        result["duration_ms"] = int((time.time() - started) * 1000)
+        return result
 
     try:
         result["stage"] = "tcp_check"
@@ -88,12 +318,31 @@ def scan_mikrotik(host, port, username, password, mode="full"):
 
         result["stage"] = "read_commands"
 
-        commands = READ_ONLY_COMMANDS if mode == "full" else {
-            "identity": READ_ONLY_COMMANDS["identity"],
-        }
-
         for key, command in commands.items():
-            output, error = run_command(ssh, command)
+            command_started = time.monotonic()
+            output, error, output_truncated = run_command(ssh, command)
+            command_duration_ms = int((time.monotonic() - command_started) * 1000)
+
+            if output_truncated:
+                result["source_status"][SOURCE_STATUS_KEYS.get(key, key)] = source_status(
+                    "error",
+                    duration_ms=command_duration_ms,
+                    category="output_limit",
+                )
+                raise OutputLimitExceeded(f"Output limit exceeded for required source: {key}")
+
+            status = "collected" if output else "empty"
+            category = None
+            if error:
+                status = error_category(error)
+                category = status
+
+            result["source_status"][SOURCE_STATUS_KEYS.get(key, key)] = source_status(
+                status,
+                rows=row_count(output),
+                duration_ms=command_duration_ms,
+                category=category,
+            )
 
             result["raw"][key] = {
                 "command": command,
@@ -128,6 +377,11 @@ def scan_mikrotik(host, port, username, password, mode="full"):
             if key == "arp" and output:
                 result["summary"]["arp_read"] = True
 
+        if mode == "full":
+            optional_statuses, evidence = collect_optional_sources(ssh)
+            result["source_status"].update(optional_statuses)
+            result["evidence"] = evidence
+
         ssh.close()
 
         result["success"] = True
@@ -140,9 +394,11 @@ def scan_mikrotik(host, port, username, password, mode="full"):
     except paramiko.AuthenticationException:
         result["error"] = "Authentication failed. Check MikroTik username/password."
     except paramiko.SSHException as e:
-        result["error"] = f"SSH error: {str(e)}"
+        result["error"] = f"SSH error: {redact_sensitive_text(e)}"
+    except OutputLimitExceeded as e:
+        result["error"] = redact_sensitive_text(e)
     except Exception as e:
-        result["error"] = f"Unexpected error: {str(e)}"
+        result["error"] = f"Unexpected error: {redact_sensitive_text(e)}"
     finally:
         result["duration_ms"] = int((time.time() - started) * 1000)
 

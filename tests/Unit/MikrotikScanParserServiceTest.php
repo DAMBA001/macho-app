@@ -153,6 +153,97 @@ class MikrotikScanParserServiceTest extends TestCase
         $this->assertContains('Gateway interface MAC; not an AP candidate', $gateway['detection_reasons']);
     }
 
+    public function test_evidence_metadata_is_serialized_with_safe_fields_only(): void
+    {
+        $fixture = $this->scannerFixture();
+        $fixture['evidence_schema_version'] = 1;
+        $fixture['source_status'] = [
+            'bridge_hosts' => [
+                'status' => 'collected',
+                'row_count' => 2,
+                'duration_ms' => 14,
+                'raw_error' => 'must not persist',
+            ],
+            'ip_neighbors' => [
+                'status' => 'not_collected',
+                'row_count' => 0,
+                'duration_ms' => 0,
+            ],
+            'invalid_source' => ['status' => 'invalid-status'],
+        ];
+        $fixture['evidence'] = [
+            'ip_neighbors' => [[
+                'mac_address' => 'AA:BB:CC:DD:EE:02',
+                'identity' => 'edge-ap',
+                'board' => 'RB951Ui-2HnD',
+                'password' => 'must-not-persist',
+                'token' => 'must-not-persist',
+            ]],
+            'ppp_secrets' => [[
+                'password' => 'must-not-persist',
+            ]],
+        ];
+
+        $parsed = (new MikrotikScanParserService())->parse($fixture);
+
+        $this->assertSame(1, $parsed['evidence_schema_version']);
+        $this->assertSame('collected', $parsed['source_status']['bridge_hosts']['status']);
+        $this->assertSame(2, $parsed['source_status']['bridge_hosts']['row_count']);
+        $this->assertArrayNotHasKey('raw_error', $parsed['source_status']['bridge_hosts']);
+        $this->assertArrayNotHasKey('invalid_source', $parsed['source_status']);
+        $this->assertSame('edge-ap', $parsed['evidence']['ip_neighbors'][0]['identity']);
+        $this->assertArrayNotHasKey('password', $parsed['evidence']['ip_neighbors'][0]);
+        $this->assertArrayNotHasKey('token', $parsed['evidence']['ip_neighbors'][0]);
+        $this->assertArrayNotHasKey('ppp_secrets', $parsed['evidence']);
+    }
+
+    public function test_old_scanner_payload_without_evidence_metadata_still_works(): void
+    {
+        $parsed = (new MikrotikScanParserService())->parse($this->scannerFixture());
+
+        $this->assertTrue($parsed['success']);
+        $this->assertNull($parsed['evidence_schema_version']);
+        $this->assertSame([], $parsed['source_status']);
+        $this->assertSame([], $parsed['evidence']);
+        $this->assertSame('possible_ap', $parsed['detected_devices'][0]['device_category']);
+        $this->assertSame(65, $parsed['detected_devices'][0]['confidence_score']);
+    }
+
+    public function test_sprint_49_metadata_does_not_change_representative_classifications(): void
+    {
+        $fixture = $this->scannerFixture();
+        $fixture['raw']['bridge_hosts']['output'] = implode("\n", [
+            '0 mac-address=58:B4:BB:F1:70:9C bridge=bridge1 interface=ether3',
+            '1 mac-address=1E:32:C2:21:C3:78 bridge=bridge1 interface=ether4',
+            '2 mac-address=AA:BB:CC:DD:EE:01 bridge=bridge1 interface=ether1',
+        ]);
+        $fixture['raw']['dhcp_leases']['output'] = implode("\n", [
+            '0 address=10.10.255.254 mac-address=58:B4:BB:F1:70:9C host-name=EW1200-F1709C status=bound',
+            '1 address=10.10.124.65 mac-address=1E:32:C2:21:C3:78 host-name=TECNO-SPARK-Go-2025 status=bound',
+        ]);
+        $fixture['raw']['arp']['output'] = implode("\n", [
+            '0 address=10.10.255.254 mac-address=58:B4:BB:F1:70:9C interface=bridge1 complete=yes',
+            '1 address=10.10.124.65 mac-address=1E:32:C2:21:C3:78 interface=bridge1 complete=yes',
+            '2 address=192.168.88.1 mac-address=AA:BB:CC:DD:EE:01 interface=bridge1 complete=yes',
+        ]);
+        $fixture['evidence_schema_version'] = 1;
+        $fixture['source_status'] = [
+            'hotspot_active' => ['status' => 'not_collected'],
+            'ppp_active' => ['status' => 'not_collected'],
+            'ip_neighbors' => ['status' => 'not_collected'],
+        ];
+
+        $parsed = (new MikrotikScanParserService())->parse($fixture);
+        $devices = collect($parsed['detected_devices'])->keyBy('mac_address');
+
+        $this->assertSame('likely_ap', $devices['58:B4:BB:F1:70:9C']['device_category']);
+        $this->assertSame(95, $devices['58:B4:BB:F1:70:9C']['confidence_score']);
+        $this->assertSame('client', $devices['1E:32:C2:21:C3:78']['device_category']);
+        $this->assertSame(20, $devices['1E:32:C2:21:C3:78']['confidence_score']);
+        $this->assertSame('router', $devices['AA:BB:CC:DD:EE:01']['device_category']);
+        $this->assertSame(0, $devices['AA:BB:CC:DD:EE:01']['confidence_score']);
+    }
+
     private function scannerFixture(): array
     {
         return [

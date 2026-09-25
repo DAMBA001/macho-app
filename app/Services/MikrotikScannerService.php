@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\MikrotikDevice;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
+use Symfony\Component\Process\Exception\ProcessTimedOutException;
 use Symfony\Component\Process\Process;
 
 class MikrotikScannerService
@@ -68,6 +69,13 @@ class MikrotikScannerService
 
         try {
             $process->run();
+        } catch (ProcessTimedOutException $exception) {
+            return $this->diagnosticFailure(
+                'scanner_process_timeout',
+                'MikroTik scanner process timed out.',
+                'The scanner exceeded its 60-second process limit. Optional sources use shorter independent limits.',
+                'laravel_process'
+            );
         } catch (\Throwable $exception) {
             return $this->diagnosticFailure(
                 'python_binary_invalid',
@@ -82,7 +90,7 @@ class MikrotikScannerService
         $processMeta = $this->processMeta($process, $output, $errorOutput);
 
         if (! $process->isSuccessful() && $output === '') {
-            return array_merge(
+            $failure = array_merge(
                 $this->diagnosticFromError($errorOutput ?: 'Python scanner failed without output.', 'laravel_process'),
                 $processMeta
             );
@@ -99,8 +107,7 @@ class MikrotikScannerService
                 'invalid_json',
                 'Invalid scanner JSON output.',
                 'The scanner process ran, but Laravel could not parse its JSON response.',
-                'json_decode',
-                $output
+                'json_decode'
             ), $processMeta);
 
             $this->logProcessFailure($device, $mode, $command, $processMeta, $errorOutput, 'json_decode');
@@ -372,7 +379,11 @@ class MikrotikScannerService
 
     private function redactSensitiveText(string $text): string
     {
-        $text = preg_replace('/password[=:]\S+/i', 'password=[redacted]', $text) ?? $text;
+        $text = preg_replace(
+            '/\b(password|passwd|secret|token|credential|api[-_]?key|private[-_]?key)(\s*[=:]\s*)("[^"]*"|\'[^\']*\'|\S+)/i',
+            '$1$2[redacted]',
+            $text
+        ) ?? $text;
         $text = preg_replace('/--password(?:-stdin)?\s+\S+/i', '--password [redacted]', $text) ?? $text;
 
         return trim($text);
