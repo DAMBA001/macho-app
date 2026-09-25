@@ -373,6 +373,121 @@ class FreeScanService
             ],
         ];
 
+        $subscriberEvidence = [
+            'hotspot_active' => [[
+                'mac_address' => '02:50:00:00:00:01',
+                'address' => '192.0.2.10',
+                'server' => 'mock-hotspot',
+                'login_by' => 'cookie',
+            ]],
+            'hotspot_hosts' => [
+                [
+                    'mac_address' => '02:50:00:00:00:01',
+                    'address' => '192.0.2.10',
+                    'to_address' => '192.0.2.10',
+                    'server' => 'mock-hotspot',
+                    'bridge_port' => 'mock-port-1',
+                ],
+                [
+                    'mac_address' => '02:50:00:00:00:02',
+                    'address' => '192.0.2.11',
+                    'to_address' => '192.0.2.11',
+                    'server' => 'mock-hotspot',
+                    'bridge_port' => 'mock-port-2',
+                ],
+            ],
+            'hotspot_ip_bindings' => [
+                [
+                    'mac_address' => '02:50:00:00:00:03',
+                    'address' => '192.0.2.12',
+                    'to_address' => '192.0.2.12',
+                    'server' => 'mock-hotspot',
+                    'type' => 'regular',
+                    'disabled' => 'false',
+                ],
+                [
+                    'mac_address' => '02:50:00:00:00:01',
+                    'address' => '192.0.2.10',
+                    'to_address' => '192.0.2.10',
+                    'server' => 'mock-hotspot',
+                    'type' => 'bypassed',
+                    'disabled' => 'false',
+                ],
+                [
+                    'mac_address' => '02:50:00:00:00:04',
+                    'address' => '192.0.2.13',
+                    'to_address' => '192.0.2.13',
+                    'server' => 'mock-hotspot',
+                    'type' => 'blocked',
+                    'disabled' => 'false',
+                ],
+                [
+                    'mac_address' => '02:50:00:00:00:06',
+                    'address' => '192.0.2.14',
+                    'to_address' => '192.0.2.14',
+                    'server' => 'mock-hotspot',
+                    'type' => 'mock-custom',
+                    'disabled' => 'true',
+                ],
+            ],
+            'ppp_active' => [
+                [
+                    'service' => 'pppoe',
+                    'caller_id' => '02:50:00:00:00:01',
+                    'address' => '198.51.100.10',
+                ],
+                [
+                    'service' => 'pppoe',
+                    'caller_id' => '02:50:00:00:00:05',
+                    'address' => '198.51.100.11',
+                ],
+                [
+                    'service' => 'l2tp',
+                    'caller_id' => '203.0.113.25',
+                    'address' => '198.51.100.12',
+                ],
+            ],
+        ];
+
+        $macEvidence = [
+            '02:50:00:00:00:01' => [
+                'hotspot_active' => true,
+                'hotspot_host' => true,
+                'hotspot_ip_binding_types' => ['bypassed'],
+                'pppoe_active' => true,
+            ],
+            '02:50:00:00:00:02' => [
+                'hotspot_active' => false,
+                'hotspot_host' => true,
+                'hotspot_ip_binding_types' => [],
+                'pppoe_active' => false,
+            ],
+            '02:50:00:00:00:03' => [
+                'hotspot_active' => false,
+                'hotspot_host' => false,
+                'hotspot_ip_binding_types' => ['regular'],
+                'pppoe_active' => false,
+            ],
+            '02:50:00:00:00:04' => [
+                'hotspot_active' => false,
+                'hotspot_host' => false,
+                'hotspot_ip_binding_types' => ['blocked'],
+                'pppoe_active' => false,
+            ],
+            '02:50:00:00:00:05' => [
+                'hotspot_active' => false,
+                'hotspot_host' => false,
+                'hotspot_ip_binding_types' => [],
+                'pppoe_active' => true,
+            ],
+            '02:50:00:00:00:06' => [
+                'hotspot_active' => false,
+                'hotspot_host' => false,
+                'hotspot_ip_binding_types' => ['mock-custom'],
+                'pppoe_active' => false,
+            ],
+        ];
+
         return [
             'success' => true,
             'mode' => 'mock',
@@ -388,13 +503,14 @@ class FreeScanService
                 'arp_entries' => ['status' => 'collected', 'row_count' => count($clientMacs), 'duration_ms' => 0],
                 'dhcp_leases' => ['status' => 'collected', 'row_count' => count($clientMacs), 'duration_ms' => 0],
                 'identity' => ['status' => 'collected', 'row_count' => 1, 'duration_ms' => 0],
-                'hotspot_active' => ['status' => 'not_collected', 'row_count' => 0, 'duration_ms' => 0],
-                'hotspot_hosts' => ['status' => 'not_collected', 'row_count' => 0, 'duration_ms' => 0],
-                'hotspot_ip_bindings' => ['status' => 'not_collected', 'row_count' => 0, 'duration_ms' => 0],
-                'ppp_active' => ['status' => 'not_collected', 'row_count' => 0, 'duration_ms' => 0],
+                'hotspot_active' => ['status' => 'collected', 'row_count' => count($subscriberEvidence['hotspot_active']), 'duration_ms' => 0],
+                'hotspot_hosts' => ['status' => 'collected', 'row_count' => count($subscriberEvidence['hotspot_hosts']), 'duration_ms' => 0],
+                'hotspot_ip_bindings' => ['status' => 'collected', 'row_count' => count($subscriberEvidence['hotspot_ip_bindings']), 'duration_ms' => 0],
+                'ppp_active' => ['status' => 'collected', 'row_count' => count($subscriberEvidence['ppp_active']), 'duration_ms' => 0],
                 'ip_neighbors' => ['status' => 'not_collected', 'row_count' => 0, 'duration_ms' => 0],
             ],
-            'evidence' => [],
+            'evidence' => $subscriberEvidence,
+            'mac_evidence' => $macEvidence,
             'gateway' => [
                 'router_identity' => 'Mock-MikroTik-Gateway-' . $device->id,
                 'board_name' => 'RB951Ui-2HnD',

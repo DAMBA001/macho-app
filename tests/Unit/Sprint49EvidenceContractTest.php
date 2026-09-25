@@ -22,10 +22,11 @@ class Sprint49EvidenceContractTest extends TestCase
         $this->assertSame(1, $first['evidence_schema_version']);
         $this->assertSame('collected', $first['source_status']['bridge_hosts']['status']);
         $this->assertSame(8, $first['source_status']['bridge_hosts']['row_count']);
-        $this->assertSame('not_collected', $first['source_status']['hotspot_active']['status']);
-        $this->assertSame('not_collected', $first['source_status']['ppp_active']['status']);
+        $this->assertSame('collected', $first['source_status']['hotspot_active']['status']);
+        $this->assertSame('collected', $first['source_status']['ppp_active']['status']);
         $this->assertSame('not_collected', $first['source_status']['ip_neighbors']['status']);
-        $this->assertSame([], $first['evidence']);
+        $this->assertNotEmpty($first['evidence']);
+        $this->assertNotEmpty($first['mac_evidence']);
     }
 
     public function test_command_safety_accepts_only_approved_read_only_print_paths(): void

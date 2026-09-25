@@ -62,6 +62,15 @@ class OptionalCommandExecutionTest(unittest.TestCase):
         ssh = FakeSsh({command: response})
         return scanner.execute_optional_command(ssh, "ip_neighbors", self.specification(command))
 
+    def execute_source(self, source, response):
+        command = scanner.OPTIONAL_READ_ONLY_COMMANDS[source]
+        specification = {
+            "command": command,
+            "safe_fields": scanner.OPTIONAL_SAFE_FIELDS[source],
+        }
+        ssh = FakeSsh({command: response})
+        return scanner.execute_optional_command(ssh, source, specification)
+
     def test_optional_source_success_projects_only_safe_fields(self):
         status, rows = self.execute((
             b"mac-address=AA:BB:CC:DD:EE:01 identity=edge-ap password=never-store token=never-store",
@@ -135,12 +144,100 @@ class OptionalCommandExecutionTest(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertTrue(scanner.is_safe_read_only_command(command))
 
-    def test_known_optional_command_shapes_are_approved_without_enabling_them(self):
-        self.assertEqual({}, scanner.OPTIONAL_READ_ONLY_COMMANDS)
+    def test_sprint_50_enables_only_four_subscriber_evidence_commands(self):
+        self.assertEqual(
+            {"hotspot_active", "hotspot_hosts", "hotspot_ip_bindings", "ppp_active"},
+            set(scanner.OPTIONAL_READ_ONLY_COMMANDS),
+        )
+        self.assertNotIn("ip_neighbors", scanner.OPTIONAL_READ_ONLY_COMMANDS)
 
-        for command in scanner.APPROVED_OPTIONAL_READ_ONLY_COMMANDS:
+        for command in scanner.OPTIONAL_READ_ONLY_COMMANDS.values():
             with self.subTest(command=command):
                 self.assertTrue(scanner.is_safe_read_only_command(command))
+
+    def test_hotspot_active_projects_safe_fields_normalizes_mac_and_skips_malformed_row(self):
+        status, rows = self.execute_source("hotspot_active", (
+            b'mac-address=02-50-00-00-00-01 address=192.0.2.10 server=hs login-by=cookie user=private comment=private\n'
+            b'mac-address="unterminated address=192.0.2.99',
+            b"",
+        ))
+
+        self.assertEqual("collected", status["status"])
+        self.assertEqual([{
+            "mac_address": "02:50:00:00:00:01",
+            "address": "192.0.2.10",
+            "server": "hs",
+            "login_by": "cookie",
+        }], rows)
+
+    def test_hotspot_active_empty_is_distinct_from_failure(self):
+        status, rows = self.execute_source("hotspot_active", (b"", b""))
+
+        self.assertEqual("empty", status["status"])
+        self.assertEqual([], rows)
+
+    def test_hotspot_host_preserves_context_without_authentication_assumption(self):
+        status, rows = self.execute_source("hotspot_hosts", (
+            b"mac-address=0250.0000.0002 address=192.0.2.11 to-address=192.0.2.11 server=hs bridge-port=ether3 user=private",
+            b"",
+        ))
+
+        self.assertEqual("collected", status["status"])
+        self.assertEqual("02:50:00:00:00:02", rows[0]["mac_address"])
+        self.assertNotIn("user", rows[0])
+
+    def test_ip_binding_types_are_preserved_and_duplicate_rows_are_removed(self):
+        line = b"mac-address=02:50:00:00:00:03 address=192.0.2.12 type=bypassed disabled=false comment=private"
+        status, rows = self.execute_source("hotspot_ip_bindings", (line + b"\n" + line, b""))
+
+        self.assertEqual("collected", status["status"])
+        self.assertEqual(1, status["row_count"])
+        self.assertEqual("bypassed", rows[0]["type"])
+        self.assertNotIn("comment", rows[0])
+
+    def test_ppp_active_keeps_safe_rows_but_indexes_only_valid_pppoe_mac(self):
+        status, rows = self.execute_source("ppp_active", (
+            b"service=pppoe caller-id=02-50-00-00-00-04 address=198.51.100.10 name=private password=private\n"
+            b"service=pppoe caller-id=not-a-mac address=198.51.100.11 name=private\n"
+            b"service=l2tp caller-id=203.0.113.25 address=198.51.100.12 name=private",
+            b"",
+        ))
+        index = scanner.build_mac_evidence({"ppp_active": rows})
+
+        self.assertEqual("collected", status["status"])
+        self.assertEqual(3, len(rows))
+        self.assertTrue(index["02:50:00:00:00:04"]["pppoe_active"])
+        self.assertEqual(1, len(index))
+        self.assertTrue(all("name" not in row and "password" not in row for row in rows))
+
+    def test_mac_evidence_combines_sources_without_classifying_devices(self):
+        evidence = {
+            "hotspot_active": [{"mac_address": "02:50:00:00:00:01"}],
+            "hotspot_hosts": [{"mac_address": "02-50-00-00-00-01"}],
+            "hotspot_ip_bindings": [
+                {"mac_address": "0250.0000.0001", "type": "regular"},
+                {"mac_address": "02:50:00:00:00:01", "type": "bypassed"},
+                {"mac_address": "02:50:00:00:00:01", "type": "regular"},
+            ],
+            "ppp_active": [{"service": "pppoe", "caller_id": "02:50:00:00:00:01"}],
+        }
+
+        index = scanner.build_mac_evidence(evidence)
+
+        self.assertEqual({
+            "hotspot_active": True,
+            "hotspot_host": True,
+            "hotspot_ip_binding_types": ["bypassed", "regular"],
+            "pppoe_active": True,
+        }, index["02:50:00:00:00:01"])
+        self.assertNotIn("device_category", index["02:50:00:00:00:01"])
+        self.assertNotIn("confidence_score", index["02:50:00:00:00:01"])
+
+    def test_mac_normalization_accepts_local_addresses_and_rejects_malformed_values(self):
+        self.assertEqual("02:50:00:00:00:01", scanner.normalize_mac("02-50-00-00-00-01"))
+        self.assertEqual("02:50:00:00:00:01", scanner.normalize_mac("0250.0000.0001"))
+        self.assertIsNone(scanner.normalize_mac("02:50-00:00:00:01"))
+        self.assertIsNone(scanner.normalize_mac("192.0.2.10"))
 
     def test_chained_abbreviated_and_script_commands_are_rejected(self):
         unsafe_commands = (
@@ -218,6 +315,27 @@ class OptionalCommandExecutionTest(unittest.TestCase):
         self.assertEqual("denied", result["source_status"]["ppp_active"]["status"])
         self.assertEqual(1, len(result["evidence"]["ip_neighbors"]))
         self.assertNotIn("ppp_active", result["evidence"])
+
+    def test_enabled_sources_keep_distinct_failures_and_complete_scan(self):
+        ssh = FakeSsh({
+            scanner.OPTIONAL_READ_ONLY_COMMANDS["hotspot_active"]: socket.timeout("slow command"),
+            scanner.OPTIONAL_READ_ONLY_COMMANDS["hotspot_hosts"]: (b"", b"bad command name"),
+            scanner.OPTIONAL_READ_ONLY_COMMANDS["hotspot_ip_bindings"]: (b"", b"not enough permissions"),
+            scanner.OPTIONAL_READ_ONLY_COMMANDS["ppp_active"]: (b"", b"unexpected router response"),
+        })
+
+        with mock.patch.object(scanner.socket, "create_connection", return_value=FakeSocket()), \
+                mock.patch.object(scanner.paramiko, "SSHClient", return_value=ssh):
+            result = scanner.scan_mikrotik("192.0.2.1", 22, "readonly", "testing")
+
+        self.assertTrue(result["success"])
+        self.assertEqual("timed_out", result["source_status"]["hotspot_active"]["status"])
+        self.assertEqual("unsupported", result["source_status"]["hotspot_hosts"]["status"])
+        self.assertEqual("denied", result["source_status"]["hotspot_ip_bindings"]["status"])
+        self.assertEqual("error", result["source_status"]["ppp_active"]["status"])
+        self.assertEqual("not_collected", result["source_status"]["ip_neighbors"]["status"])
+        self.assertEqual({}, result["evidence"])
+        self.assertEqual({}, result["mac_evidence"])
 
     def test_future_sources_default_to_not_collected(self):
         with mock.patch.dict(scanner.OPTIONAL_READ_ONLY_COMMANDS, {}, clear=True):

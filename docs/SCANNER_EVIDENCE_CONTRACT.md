@@ -1,6 +1,6 @@
 # Scanner Evidence Contract
 
-Sprint 49 introduces evidence metadata without changing device classification.
+Sprint 49 introduced evidence metadata and command safety. Sprint 50 enables passive HotSpot and PPP Active evidence collection without changing device classification.
 
 ## Version
 
@@ -18,7 +18,14 @@ Historical results without this field remain valid. Missing metadata means the e
 
 The existing identity, resource, interface, bridge, bridge-host, IP-address, ARP and DHCP commands remain the core scanner sources.
 
-Future HotSpot, PPP Active and IP Neighbor sources use the optional-command path. Sprint 49 does not configure or execute those commands. They are reported as `not_collected`.
+Sprint 50 enables these exact optional read-only commands:
+
+- `/ip hotspot active print terse without-paging proplist=mac-address,address,server,login-by`
+- `/ip hotspot host print terse without-paging proplist=mac-address,address,to-address,server,bridge-port`
+- `/ip hotspot ip-binding print terse without-paging proplist=mac-address,address,to-address,server,type,disabled`
+- `/ppp active print terse without-paging proplist=caller-id,address,service`
+
+IP Neighbor remains disabled and is reported as `not_collected`.
 
 `/ppp secret print` is not allowed. Active diagnostics such as Torch, IP Scan, MAC Scan, packet sniffing, bandwidth tests and wireless scans are also excluded.
 
@@ -46,22 +53,43 @@ Optional commands have a shorter per-command timeout and a bounded output size. 
 
 Every configured scanner command must use an explicitly approved RouterOS menu followed by `print`. Mutation operations, router file output, continuous `follow`/`interval` output, scripts, provisioning, session disconnection and configuration changes are rejected.
 
-The allow-list currently prepares these future optional read-only menus without enabling them:
+The exact allow-list permits the four enabled commands above. It also retains the disabled Sprint 49 IP Neighbor command shape for future work, but Sprint 50 does not configure or execute it.
 
-- `/ip hotspot active`
-- `/ip hotspot host`
-- `/ip hotspot ip-binding`
-- `/ppp active`
-- `/ip neighbor`
+Additional arguments, alternative field lists, abbreviations, command separators, scripts and trailing syntax are rejected. The same exact command is checked before network activity and immediately before Paramiko execution.
+
+## Sprint 50 source semantics
+
+HotSpot Active contains currently authenticated sessions. It is evidence only: an authenticated device may still be a router or CPE.
+
+HotSpot Hosts contains endpoints known by the HotSpot service. A row does not prove payment or authentication, and absence does not imply infrastructure. Authentication state comes only from HotSpot Active.
+
+HotSpot IP Binding preserves `regular`, `bypassed`, `blocked` or other safely returned binding types without assigning classification meaning. In particular, `bypassed` does not mean subscriber.
+
+PPP Active is passive session evidence. `caller_id` is indexed as a MAC only when `service` is exactly `pppoe` (case-insensitive) and the value is a syntactically valid MAC. Other PPP services and malformed caller IDs remain safe contextual rows but do not become MAC evidence.
+
+Missing, empty, unavailable, denied, timed-out or uncollected subscriber evidence is neutral. Absence never raises infrastructure confidence.
 
 ## Privacy and sanitization
 
-Optional evidence uses an explicit safe-field projection. Arbitrary RouterOS fields are not copied into persisted scan JSON. Passwords, secrets, tokens, credentials and private keys are never approved evidence fields.
+Optional evidence uses these explicit safe-field projections:
+
+- `hotspot_active`: `mac_address`, `address`, `server`, `login_by`
+- `hotspot_hosts`: `mac_address`, `address`, `to_address`, `server`, `bridge_port`
+- `hotspot_ip_bindings`: `mac_address`, `address`, `to_address`, `server`, `type`, `disabled`
+- `ppp_active`: `service`, `caller_id`, `address`
+
+HotSpot usernames, PPP usernames, passwords, secrets, comments, credentials and arbitrary RouterOS fields are not persisted. `/ppp secret` is never collected.
 
 Laravel applies a second field allow-list before evidence enters `ScanResult.raw_summary_json`. Error text is redacted, and invalid scanner JSON is not returned as raw diagnostic output.
+
+Valid MACs are normalized to uppercase colon-separated form. Invalid values are omitted from physical MAC fields and never guessed from IP addresses.
+
+## Normalized MAC evidence index
+
+`mac_evidence` is a lightweight JSON index derived from safe evidence rows. Each valid MAC may record `hotspot_active`, `hotspot_host`, `hotspot_ip_binding_types` and `pppoe_active`. The index is metadata only and is not consumed by classification, scoring, topology or fault logic.
 
 ## Backward compatibility
 
 The contract is additive JSON and requires no database migration. Existing detected-device rendering, rescoring, observations, push snapshots and old scan records continue to use their previous fields. Missing optional evidence has no effect on classification.
 
-Sprint 49 does not apply HotSpot or PPP penalties, neighbor bonuses, new device roles or score changes.
+Sprint 50 does not apply HotSpot or PPP penalties, neighbor bonuses, new device roles or score changes.

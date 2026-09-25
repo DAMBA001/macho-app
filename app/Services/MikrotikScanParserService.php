@@ -70,6 +70,7 @@ class MikrotikScanParserService
         $apLikeCount = collect($detectedDevices)
             ->whereIn('device_category', ['likely_ap', 'possible_ap'])
             ->count();
+        $evidence = $this->sanitizeEvidence($scannerResult['evidence'] ?? []);
 
         return [
             'success' => true,
@@ -79,7 +80,8 @@ class MikrotikScanParserService
                 ? max(1, (int) $scannerResult['evidence_schema_version'])
                 : null,
             'source_status' => $this->sanitizeSourceStatus($scannerResult['source_status'] ?? []),
-            'evidence' => $this->sanitizeEvidence($scannerResult['evidence'] ?? []),
+            'evidence' => $evidence,
+            'mac_evidence' => $this->buildMacEvidence($evidence),
             'gateway' => [
                 'router_identity' => $identity ?: 'Unknown MikroTik',
                 'board_name' => $resource['board_name'] ?? null,
@@ -538,19 +540,116 @@ class MikrotikScanParserService
                 ->filter(fn ($row) => is_array($row))
                 ->take(2000)
                 ->map(function (array $row) use ($safeFields): array {
-                    return collect($row)
+                    $safeRow = collect($row)
                         ->only($safeFields)
                         ->map(fn ($value) => is_scalar($value) || $value === null
                             ? substr((string) $value, 0, 512)
                             : null)
                         ->filter(fn ($value) => $value !== null)
                         ->all();
+
+                    if (array_key_exists('mac_address', $safeRow)) {
+                        $mac = $this->normalizeEvidenceMac($safeRow['mac_address']);
+
+                        if ($mac === null) {
+                            unset($safeRow['mac_address']);
+                        } else {
+                            $safeRow['mac_address'] = $mac;
+                        }
+                    }
+
+                    return $safeRow;
                 })
                 ->filter()
+                ->unique(fn (array $row) => json_encode($row))
                 ->values()
                 ->all();
         }
 
         return $sanitized;
+    }
+
+    private function buildMacEvidence(array $evidence): array
+    {
+        $index = [];
+        $entry = function (string $mac) use (&$index): array {
+            return $index[$mac] ?? [
+                'hotspot_active' => false,
+                'hotspot_host' => false,
+                'hotspot_ip_binding_types' => [],
+                'pppoe_active' => false,
+            ];
+        };
+
+        foreach ($evidence['hotspot_active'] ?? [] as $row) {
+            $mac = $this->normalizeEvidenceMac($row['mac_address'] ?? null);
+            if ($mac !== null) {
+                $item = $entry($mac);
+                $item['hotspot_active'] = true;
+                $index[$mac] = $item;
+            }
+        }
+
+        foreach ($evidence['hotspot_hosts'] ?? [] as $row) {
+            $mac = $this->normalizeEvidenceMac($row['mac_address'] ?? null);
+            if ($mac !== null) {
+                $item = $entry($mac);
+                $item['hotspot_host'] = true;
+                $index[$mac] = $item;
+            }
+        }
+
+        foreach ($evidence['hotspot_ip_bindings'] ?? [] as $row) {
+            $mac = $this->normalizeEvidenceMac($row['mac_address'] ?? null);
+            if ($mac === null) {
+                continue;
+            }
+
+            $item = $entry($mac);
+            $type = trim((string) ($row['type'] ?? ''));
+            if ($type !== '' && ! in_array($type, $item['hotspot_ip_binding_types'], true)) {
+                $item['hotspot_ip_binding_types'][] = $type;
+                sort($item['hotspot_ip_binding_types']);
+            }
+            $index[$mac] = $item;
+        }
+
+        foreach ($evidence['ppp_active'] ?? [] as $row) {
+            if (strtolower(trim((string) ($row['service'] ?? ''))) !== 'pppoe') {
+                continue;
+            }
+
+            $mac = $this->normalizeEvidenceMac($row['caller_id'] ?? null);
+            if ($mac !== null) {
+                $item = $entry($mac);
+                $item['pppoe_active'] = true;
+                $index[$mac] = $item;
+            }
+        }
+
+        ksort($index);
+
+        return $index;
+    }
+
+    private function normalizeEvidenceMac(mixed $mac): ?string
+    {
+        if (! is_string($mac)) {
+            return null;
+        }
+
+        $candidate = trim($mac);
+
+        if (preg_match('/^[A-Fa-f0-9]{12}$/', $candidate)) {
+            $hex = $candidate;
+        } elseif (preg_match('/^[A-Fa-f0-9]{2}([:-])(?:[A-Fa-f0-9]{2}\1){4}[A-Fa-f0-9]{2}$/', $candidate)) {
+            $hex = preg_replace('/[:-]/', '', $candidate);
+        } elseif (preg_match('/^[A-Fa-f0-9]{4}(?:\.[A-Fa-f0-9]{4}){2}$/', $candidate)) {
+            $hex = str_replace('.', '', $candidate);
+        } else {
+            return null;
+        }
+
+        return implode(':', str_split(strtoupper((string) $hex), 2));
     }
 }

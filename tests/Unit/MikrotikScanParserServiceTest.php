@@ -205,6 +205,7 @@ class MikrotikScanParserServiceTest extends TestCase
         $this->assertNull($parsed['evidence_schema_version']);
         $this->assertSame([], $parsed['source_status']);
         $this->assertSame([], $parsed['evidence']);
+        $this->assertSame([], $parsed['mac_evidence']);
         $this->assertSame('possible_ap', $parsed['detected_devices'][0]['device_category']);
         $this->assertSame(65, $parsed['detected_devices'][0]['confidence_score']);
     }

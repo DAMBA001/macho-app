@@ -30,9 +30,39 @@ READ_ONLY_COMMANDS = {
 }
 
 OPTIONAL_READ_ONLY_COMMANDS = {
+    "hotspot_active": "/ip hotspot active print terse without-paging proplist=mac-address,address,server,login-by",
+    "hotspot_hosts": "/ip hotspot host print terse without-paging proplist=mac-address,address,to-address,server,bridge-port",
+    "hotspot_ip_bindings": "/ip hotspot ip-binding print terse without-paging proplist=mac-address,address,to-address,server,type,disabled",
+    "ppp_active": "/ppp active print terse without-paging proplist=caller-id,address,service",
 }
 
 OPTIONAL_SAFE_FIELDS = {
+    "hotspot_active": {
+        "mac-address": "mac_address",
+        "address": "address",
+        "server": "server",
+        "login-by": "login_by",
+    },
+    "hotspot_hosts": {
+        "mac-address": "mac_address",
+        "address": "address",
+        "to-address": "to_address",
+        "server": "server",
+        "bridge-port": "bridge_port",
+    },
+    "hotspot_ip_bindings": {
+        "mac-address": "mac_address",
+        "address": "address",
+        "to-address": "to_address",
+        "server": "server",
+        "type": "type",
+        "disabled": "disabled",
+    },
+    "ppp_active": {
+        "caller-id": "caller_id",
+        "address": "address",
+        "service": "service",
+    },
 }
 
 EVIDENCE_SCHEMA_VERSION = 1
@@ -148,8 +178,24 @@ def source_status(status, rows=0, duration_ms=0, category=None):
     return result
 
 
+def normalize_mac(value):
+    candidate = str(value or "").strip()
+
+    if re.fullmatch(r"[0-9A-Fa-f]{12}", candidate):
+        hex_value = candidate
+    elif re.fullmatch(r"[0-9A-Fa-f]{2}([:-])(?:[0-9A-Fa-f]{2}\1){4}[0-9A-Fa-f]{2}", candidate):
+        hex_value = re.sub(r"[:-]", "", candidate)
+    elif re.fullmatch(r"[0-9A-Fa-f]{4}(?:\.[0-9A-Fa-f]{4}){2}", candidate):
+        hex_value = candidate.replace(".", "")
+    else:
+        return None
+
+    return ":".join(hex_value[index:index + 2] for index in range(0, 12, 2)).upper()
+
+
 def sanitize_terse_rows(output, safe_fields):
     rows = []
+    seen = set()
 
     for line in str(output or "").splitlines():
         if not line.strip():
@@ -159,7 +205,7 @@ def sanitize_terse_rows(output, safe_fields):
         try:
             tokens = shlex.split(line, posix=True)
         except ValueError:
-            tokens = line.split()
+            continue
 
         for token in tokens:
             if "=" not in token:
@@ -170,13 +216,66 @@ def sanitize_terse_rows(output, safe_fields):
             if output_key:
                 row[output_key] = value
 
-        if row:
+        if "mac_address" in row:
+            normalized_mac = normalize_mac(row["mac_address"])
+            if normalized_mac:
+                row["mac_address"] = normalized_mac
+            else:
+                del row["mac_address"]
+
+        row_key = tuple(sorted(row.items()))
+        if row and row_key not in seen:
             rows.append(row)
+            seen.add(row_key)
 
         if len(rows) >= MAX_OPTIONAL_ROWS:
             break
 
     return rows
+
+
+def build_mac_evidence(evidence):
+    index = {}
+
+    def entry_for(mac):
+        return index.setdefault(mac, {
+            "hotspot_active": False,
+            "hotspot_host": False,
+            "hotspot_ip_binding_types": [],
+            "pppoe_active": False,
+        })
+
+    for row in evidence.get("hotspot_active", []):
+        mac = normalize_mac(row.get("mac_address"))
+        if mac:
+            entry_for(mac)["hotspot_active"] = True
+
+    for row in evidence.get("hotspot_hosts", []):
+        mac = normalize_mac(row.get("mac_address"))
+        if mac:
+            entry_for(mac)["hotspot_host"] = True
+
+    for row in evidence.get("hotspot_ip_bindings", []):
+        mac = normalize_mac(row.get("mac_address"))
+        if not mac:
+            continue
+
+        binding_type = str(row.get("type") or "").strip()
+        if binding_type and binding_type not in entry_for(mac)["hotspot_ip_binding_types"]:
+            entry_for(mac)["hotspot_ip_binding_types"].append(binding_type)
+
+    for row in evidence.get("ppp_active", []):
+        if str(row.get("service") or "").strip().lower() != "pppoe":
+            continue
+
+        mac = normalize_mac(row.get("caller_id"))
+        if mac:
+            entry_for(mac)["pppoe_active"] = True
+
+    for item in index.values():
+        item["hotspot_ip_binding_types"].sort()
+
+    return dict(sorted(index.items()))
 
 
 def execute_optional_command(ssh, source, specification):
@@ -264,6 +363,7 @@ def scan_mikrotik(host, port, username, password, mode="full"):
             for source in OPTIONAL_SOURCE_NAMES
         },
         "evidence": {},
+        "mac_evidence": {},
         "raw": {},
         "summary": {
             "router_identity": None,
@@ -381,6 +481,7 @@ def scan_mikrotik(host, port, username, password, mode="full"):
             optional_statuses, evidence = collect_optional_sources(ssh)
             result["source_status"].update(optional_statuses)
             result["evidence"] = evidence
+            result["mac_evidence"] = build_mac_evidence(evidence)
 
         ssh.close()
 
