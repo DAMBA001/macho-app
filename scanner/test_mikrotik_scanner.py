@@ -49,7 +49,7 @@ class FakeSsh:
 
 
 class OptionalCommandExecutionTest(unittest.TestCase):
-    def specification(self, command="/ip neighbor print terse without-paging proplist=mac-address,address,identity,board,version,interface"):
+    def specification(self, command="/ip neighbor print terse without-paging proplist=mac-address,address,identity,interface,interface-name,platform,board,version,discovered-by,system-caps,system-caps-enabled,running"):
         return {
             "command": command,
             "safe_fields": {
@@ -58,7 +58,7 @@ class OptionalCommandExecutionTest(unittest.TestCase):
             },
         }
 
-    def execute(self, response, command="/ip neighbor print terse without-paging proplist=mac-address,address,identity,board,version,interface"):
+    def execute(self, response, command="/ip neighbor print terse without-paging proplist=mac-address,address,identity,interface,interface-name,platform,board,version,discovered-by,system-caps,system-caps-enabled,running"):
         ssh = FakeSsh({command: response})
         return scanner.execute_optional_command(ssh, "ip_neighbors", self.specification(command))
 
@@ -144,12 +144,11 @@ class OptionalCommandExecutionTest(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertTrue(scanner.is_safe_read_only_command(command))
 
-    def test_sprint_50_enables_only_four_subscriber_evidence_commands(self):
+    def test_sprint_51_enables_four_subscriber_sources_and_ip_neighbor(self):
         self.assertEqual(
-            {"hotspot_active", "hotspot_hosts", "hotspot_ip_bindings", "ppp_active"},
+            {"hotspot_active", "hotspot_hosts", "hotspot_ip_bindings", "ppp_active", "ip_neighbors"},
             set(scanner.OPTIONAL_READ_ONLY_COMMANDS),
         )
-        self.assertNotIn("ip_neighbors", scanner.OPTIONAL_READ_ONLY_COMMANDS)
 
         for command in scanner.OPTIONAL_READ_ONLY_COMMANDS.values():
             with self.subTest(command=command):
@@ -239,6 +238,41 @@ class OptionalCommandExecutionTest(unittest.TestCase):
         self.assertIsNone(scanner.normalize_mac("02:50-00:00:00:01"))
         self.assertIsNone(scanner.normalize_mac("192.0.2.10"))
 
+    def test_ip_neighbor_projects_documented_fields_and_builds_normalized_index(self):
+        command = scanner.OPTIONAL_READ_ONLY_COMMANDS["ip_neighbors"]
+        line = (
+            b"mac-address=10-20-30-40-50-60 address=192.0.2.21 identity=edge-router "
+            b"interface=ether3 interface-name=uplink platform=MikroTik board=MockBoard version=7.20 "
+            b"discovered-by=lldp,mndp system-caps=bridge,router system-caps-enabled=router "
+            b"running=CAPsMAN software-id=private comment=private"
+        )
+        ssh = FakeSsh({command: (line + b"\n" + line, b"")})
+
+        statuses, evidence = scanner.collect_optional_sources(ssh)
+        neighbor_index = scanner.build_neighbor_evidence(evidence["ip_neighbors"])
+
+        self.assertEqual("collected", statuses["ip_neighbors"]["status"])
+        self.assertEqual(1, statuses["ip_neighbors"]["row_count"])
+        self.assertEqual("10:20:30:40:50:60", evidence["ip_neighbors"][0]["mac_address"])
+        self.assertEqual("MikroTik", evidence["ip_neighbors"][0]["platform"])
+        self.assertEqual("MockBoard", evidence["ip_neighbors"][0]["board"])
+        self.assertEqual("7.20", evidence["ip_neighbors"][0]["version"])
+        self.assertNotIn("software_id", evidence["ip_neighbors"][0])
+        self.assertNotIn("comment", evidence["ip_neighbors"][0])
+        self.assertEqual(["lldp", "mndp"], neighbor_index["10:20:30:40:50:60"]["discovered_by"])
+        self.assertEqual(["bridge", "router"], neighbor_index["10:20:30:40:50:60"]["system_caps"])
+        self.assertEqual(["router"], neighbor_index["10:20:30:40:50:60"]["system_caps_enabled"])
+
+    def test_ip_neighbor_excludes_malformed_mac_without_inventing_one_from_ip(self):
+        status, rows = self.execute_source("ip_neighbors", (
+            b"mac-address=10:20-30:40:50:60 address=192.0.2.22 identity=malformed",
+            b"",
+        ))
+
+        self.assertEqual("collected", status["status"])
+        self.assertNotIn("mac_address", rows[0])
+        self.assertEqual({}, scanner.build_neighbor_evidence(rows))
+
     def test_chained_abbreviated_and_script_commands_are_rejected(self):
         unsafe_commands = (
             "/ip neighbor print terse; /ip firewall filter a chain=input action=accept",
@@ -288,7 +322,7 @@ class OptionalCommandExecutionTest(unittest.TestCase):
         ssh_client.assert_not_called()
 
     def test_one_optional_failure_does_not_fail_complete_scan(self):
-        successful = "/ip neighbor print terse without-paging proplist=mac-address,address,identity,board,version,interface"
+        successful = "/ip neighbor print terse without-paging proplist=mac-address,address,identity,interface,interface-name,platform,board,version,discovered-by,system-caps,system-caps-enabled,running"
         failing = "/ppp active print terse without-paging proplist=caller-id,address,service"
         ssh = FakeSsh({
             successful: (b"mac-address=AA:BB:CC:DD:EE:01 identity=edge-ap", b""),
@@ -322,6 +356,7 @@ class OptionalCommandExecutionTest(unittest.TestCase):
             scanner.OPTIONAL_READ_ONLY_COMMANDS["hotspot_hosts"]: (b"", b"bad command name"),
             scanner.OPTIONAL_READ_ONLY_COMMANDS["hotspot_ip_bindings"]: (b"", b"not enough permissions"),
             scanner.OPTIONAL_READ_ONLY_COMMANDS["ppp_active"]: (b"", b"unexpected router response"),
+            scanner.OPTIONAL_READ_ONLY_COMMANDS["ip_neighbors"]: (b"", b""),
         })
 
         with mock.patch.object(scanner.socket, "create_connection", return_value=FakeSocket()), \
@@ -333,8 +368,8 @@ class OptionalCommandExecutionTest(unittest.TestCase):
         self.assertEqual("unsupported", result["source_status"]["hotspot_hosts"]["status"])
         self.assertEqual("denied", result["source_status"]["hotspot_ip_bindings"]["status"])
         self.assertEqual("error", result["source_status"]["ppp_active"]["status"])
-        self.assertEqual("not_collected", result["source_status"]["ip_neighbors"]["status"])
-        self.assertEqual({}, result["evidence"])
+        self.assertEqual("empty", result["source_status"]["ip_neighbors"]["status"])
+        self.assertEqual({"ip_neighbors": []}, result["evidence"])
         self.assertEqual({}, result["mac_evidence"])
 
     def test_future_sources_default_to_not_collected(self):

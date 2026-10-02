@@ -34,6 +34,7 @@ OPTIONAL_READ_ONLY_COMMANDS = {
     "hotspot_hosts": "/ip hotspot host print terse without-paging proplist=mac-address,address,to-address,server,bridge-port",
     "hotspot_ip_bindings": "/ip hotspot ip-binding print terse without-paging proplist=mac-address,address,to-address,server,type,disabled",
     "ppp_active": "/ppp active print terse without-paging proplist=caller-id,address,service",
+    "ip_neighbors": "/ip neighbor print terse without-paging proplist=mac-address,address,identity,interface,interface-name,platform,board,version,discovered-by,system-caps,system-caps-enabled,running",
 }
 
 OPTIONAL_SAFE_FIELDS = {
@@ -63,6 +64,20 @@ OPTIONAL_SAFE_FIELDS = {
         "address": "address",
         "service": "service",
     },
+    "ip_neighbors": {
+        "mac-address": "mac_address",
+        "address": "address",
+        "identity": "identity",
+        "interface": "interface",
+        "interface-name": "interface_name",
+        "platform": "platform",
+        "board": "board",
+        "version": "version",
+        "discovered-by": "discovered_by",
+        "system-caps": "system_caps",
+        "system-caps-enabled": "system_caps_enabled",
+        "running": "running",
+    },
 }
 
 EVIDENCE_SCHEMA_VERSION = 1
@@ -90,7 +105,7 @@ APPROVED_OPTIONAL_READ_ONLY_COMMANDS = frozenset({
     "/ip hotspot host print terse without-paging proplist=mac-address,address,to-address,server,bridge-port",
     "/ip hotspot ip-binding print terse without-paging proplist=mac-address,address,to-address,server,type,disabled",
     "/ppp active print terse without-paging proplist=caller-id,address,service",
-    "/ip neighbor print terse without-paging proplist=mac-address,address,identity,board,version,interface",
+    "/ip neighbor print terse without-paging proplist=mac-address,address,identity,interface,interface-name,platform,board,version,discovered-by,system-caps,system-caps-enabled,running",
 })
 APPROVED_READ_ONLY_COMMANDS = frozenset(READ_ONLY_COMMANDS.values()) | APPROVED_OPTIONAL_READ_ONLY_COMMANDS
 CORE_COMMAND_TIMEOUT_SECONDS = 15
@@ -278,6 +293,49 @@ def build_mac_evidence(evidence):
     return dict(sorted(index.items()))
 
 
+def build_neighbor_evidence(rows):
+    index = {}
+    scalar_fields = {
+        "address": "addresses",
+        "identity": "identities",
+        "interface": "interfaces",
+        "interface_name": "interface_names",
+        "platform": "platforms",
+        "board": "boards",
+        "version": "versions",
+    }
+    list_fields = ("discovered_by", "system_caps", "system_caps_enabled", "running")
+
+    for row in rows:
+        mac = normalize_mac(row.get("mac_address"))
+        if not mac:
+            continue
+
+        item = index.setdefault(mac, {})
+
+        for field, output_field in scalar_fields.items():
+            value = str(row.get(field) or "").strip()
+            if not value:
+                continue
+
+            values = item.setdefault(output_field, [])
+            if value not in values:
+                values.append(value)
+
+        for field in list_fields:
+            values = item.setdefault(field, [])
+            for value in str(row.get(field) or "").split(","):
+                normalized = value.strip()
+                if normalized and normalized not in values:
+                    values.append(normalized)
+
+    for item in index.values():
+        for values in item.values():
+            values.sort()
+
+    return dict(sorted(index.items()))
+
+
 def execute_optional_command(ssh, source, specification):
     command = str(specification.get("command", ""))
     safe_fields = specification.get("safe_fields", {})
@@ -364,6 +422,7 @@ def scan_mikrotik(host, port, username, password, mode="full"):
         },
         "evidence": {},
         "mac_evidence": {},
+        "neighbor_evidence": {},
         "raw": {},
         "summary": {
             "router_identity": None,
@@ -482,6 +541,7 @@ def scan_mikrotik(host, port, username, password, mode="full"):
             result["source_status"].update(optional_statuses)
             result["evidence"] = evidence
             result["mac_evidence"] = build_mac_evidence(evidence)
+            result["neighbor_evidence"] = build_neighbor_evidence(evidence.get("ip_neighbors", []))
 
         ssh.close()
 

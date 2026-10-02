@@ -113,7 +113,7 @@ class MikrotikFreeScanTest extends TestCase
         $this->assertSame('collected', $scanResult->raw_summary_json['source_status']['bridge_hosts']['status']);
         $this->assertSame('collected', $scanResult->raw_summary_json['source_status']['hotspot_active']['status']);
         $this->assertSame('collected', $scanResult->raw_summary_json['source_status']['ppp_active']['status']);
-        $this->assertSame('not_collected', $scanResult->raw_summary_json['source_status']['ip_neighbors']['status']);
+        $this->assertSame('collected', $scanResult->raw_summary_json['source_status']['ip_neighbors']['status']);
         $this->assertNotEmpty($scanResult->raw_summary_json['evidence']);
         $this->assertNotEmpty($scanResult->raw_summary_json['mac_evidence']);
 

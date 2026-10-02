@@ -21,6 +21,7 @@ use App\Services\DeviceObservationService;
 use App\Services\DeploymentReadinessService;
 use App\Services\FaultAlertService;
 use App\Services\FreeScanService;
+use App\Services\MacManufacturerRegistryService;
 use App\Services\MikrotikScanParserService;
 use App\Services\MikrotikPullMonitoringService;
 use App\Services\MikrotikPushSnapshotService;
@@ -41,6 +42,36 @@ use Illuminate\Support\Facades\Schema;
 Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
+
+Artisan::command(
+    'macho:import-mac-registry
+        {--ma-l= : Local official IEEE MA-L CSV path}
+        {--ma-m= : Local official IEEE MA-M CSV path}
+        {--ma-s= : Local official IEEE MA-S CSV path}
+        {--iab= : Local official IEEE legacy IAB CSV path}',
+    function (MacManufacturerRegistryService $registry) {
+        $files = array_filter([
+            'MA-L' => $this->option('ma-l'),
+            'MA-M' => $this->option('ma-m'),
+            'MA-S' => $this->option('ma-s'),
+            'IAB' => $this->option('iab'),
+        ], fn ($path) => is_string($path) && trim($path) !== '');
+
+        try {
+            $result = $registry->import($files);
+        } catch (Throwable $exception) {
+            $this->error('MAC registry import failed: ' . $exception->getMessage());
+
+            return 1;
+        }
+
+        $this->info('MAC manufacturer registry cache replaced successfully.');
+        $this->line('Assignments imported: ' . $result['total']);
+        $this->line('Cache: ' . $result['cache_path']);
+
+        return 0;
+    }
+)->purpose('Import explicitly supplied local official IEEE MAC registry CSV files');
 
 Artisan::command('macho:run-monitoring-scans', function (MonitoringService $monitoring) {
     $summary = $monitoring->runDueScans(fn (string $line) => $this->line($line));

@@ -4,6 +4,11 @@ namespace App\Services;
 
 class MikrotikScanParserService
 {
+    public function __construct(private ?MacManufacturerRegistryService $manufacturerRegistry = null)
+    {
+        $this->manufacturerRegistry ??= new MacManufacturerRegistryService();
+    }
+
     private const SOURCE_STATUSES = [
         'collected',
         'empty',
@@ -19,7 +24,7 @@ class MikrotikScanParserService
         'hotspot_hosts' => ['mac_address', 'address', 'to_address', 'server', 'bridge_port'],
         'hotspot_ip_bindings' => ['mac_address', 'address', 'to_address', 'server', 'type', 'disabled'],
         'ppp_active' => ['caller_id', 'address', 'service'],
-        'ip_neighbors' => ['mac_address', 'address', 'identity', 'platform', 'board', 'version', 'interface', 'interface_name', 'discovered_by', 'system_caps'],
+        'ip_neighbors' => ['mac_address', 'address', 'identity', 'interface', 'interface_name', 'platform', 'board', 'version', 'discovered_by', 'system_caps', 'system_caps_enabled', 'running'],
     ];
 
     public function parse(array $scannerResult): array
@@ -71,6 +76,16 @@ class MikrotikScanParserService
             ->whereIn('device_category', ['likely_ap', 'possible_ap'])
             ->count();
         $evidence = $this->sanitizeEvidence($scannerResult['evidence'] ?? []);
+        $macEvidence = $this->buildMacEvidence($evidence);
+        $neighborEvidence = $this->buildNeighborEvidence($evidence['ip_neighbors'] ?? []);
+        $observedMacs = collect($detectedDevices)
+            ->pluck('mac_address')
+            ->merge(array_keys($macEvidence))
+            ->merge(array_keys($neighborEvidence))
+            ->filter(fn ($mac) => is_string($mac))
+            ->unique()
+            ->values()
+            ->all();
 
         return [
             'success' => true,
@@ -81,7 +96,9 @@ class MikrotikScanParserService
                 : null,
             'source_status' => $this->sanitizeSourceStatus($scannerResult['source_status'] ?? []),
             'evidence' => $evidence,
-            'mac_evidence' => $this->buildMacEvidence($evidence),
+            'mac_evidence' => $macEvidence,
+            'neighbor_evidence' => $neighborEvidence,
+            'manufacturer_evidence' => $this->manufacturerRegistry->resolveMany($observedMacs),
             'gateway' => [
                 'router_identity' => $identity ?: 'Unknown MikroTik',
                 'board_name' => $resource['board_name'] ?? null,
@@ -625,6 +642,56 @@ class MikrotikScanParserService
                 $item['pppoe_active'] = true;
                 $index[$mac] = $item;
             }
+        }
+
+        ksort($index);
+
+        return $index;
+    }
+
+    private function buildNeighborEvidence(array $rows): array
+    {
+        $index = [];
+        $scalarFields = [
+            'address' => 'addresses',
+            'identity' => 'identities',
+            'interface' => 'interfaces',
+            'interface_name' => 'interface_names',
+            'platform' => 'platforms',
+            'board' => 'boards',
+            'version' => 'versions',
+        ];
+        $listFields = ['discovered_by', 'system_caps', 'system_caps_enabled', 'running'];
+
+        foreach ($rows as $row) {
+            $mac = $this->normalizeEvidenceMac($row['mac_address'] ?? null);
+            if ($mac === null) {
+                continue;
+            }
+
+            $item = $index[$mac] ?? [];
+
+            foreach ($scalarFields as $field => $outputField) {
+                $value = trim((string) ($row[$field] ?? ''));
+                if ($value !== '' && ! in_array($value, $item[$outputField] ?? [], true)) {
+                    $item[$outputField][] = $value;
+                }
+            }
+
+            foreach ($listFields as $field) {
+                foreach (explode(',', (string) ($row[$field] ?? '')) as $value) {
+                    $value = trim($value);
+                    if ($value !== '' && ! in_array($value, $item[$field] ?? [], true)) {
+                        $item[$field][] = $value;
+                    }
+                }
+            }
+
+            foreach ($item as &$values) {
+                sort($values);
+            }
+            unset($values);
+            $index[$mac] = $item;
         }
 
         ksort($index);

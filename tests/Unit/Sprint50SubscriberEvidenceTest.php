@@ -25,7 +25,7 @@ class Sprint50SubscriberEvidenceTest extends TestCase
         $this->assertSame('collected', $first['source_status']['hotspot_hosts']['status']);
         $this->assertSame('collected', $first['source_status']['hotspot_ip_bindings']['status']);
         $this->assertSame('collected', $first['source_status']['ppp_active']['status']);
-        $this->assertSame('not_collected', $first['source_status']['ip_neighbors']['status']);
+        $this->assertSame('collected', $first['source_status']['ip_neighbors']['status']);
         $this->assertSame(['regular', 'bypassed', 'blocked', 'mock-custom'], array_column($first['evidence']['hotspot_ip_bindings'], 'type'));
         $this->assertTrue($first['mac_evidence']['02:50:00:00:00:01']['hotspot_active']);
         $this->assertTrue($first['mac_evidence']['02:50:00:00:00:01']['hotspot_host']);

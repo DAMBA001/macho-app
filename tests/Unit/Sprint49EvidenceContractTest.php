@@ -24,7 +24,7 @@ class Sprint49EvidenceContractTest extends TestCase
         $this->assertSame(8, $first['source_status']['bridge_hosts']['row_count']);
         $this->assertSame('collected', $first['source_status']['hotspot_active']['status']);
         $this->assertSame('collected', $first['source_status']['ppp_active']['status']);
-        $this->assertSame('not_collected', $first['source_status']['ip_neighbors']['status']);
+        $this->assertSame('collected', $first['source_status']['ip_neighbors']['status']);
         $this->assertNotEmpty($first['evidence']);
         $this->assertNotEmpty($first['mac_evidence']);
     }
@@ -36,7 +36,7 @@ class Sprint49EvidenceContractTest extends TestCase
         $this->assertSame([], $readiness->commandSafetyFindings([
             'hotspot_active' => '/ip hotspot active print terse without-paging proplist=mac-address,address,server,login-by',
             'ppp_active' => '/ppp active print terse without-paging proplist=caller-id,address,service',
-            'ip_neighbors' => '/ip neighbor print terse without-paging proplist=mac-address,address,identity,board,version,interface',
+            'ip_neighbors' => '/ip neighbor print terse without-paging proplist=mac-address,address,identity,interface,interface-name,platform,board,version,discovered-by,system-caps,system-caps-enabled,running',
         ]));
     }
 

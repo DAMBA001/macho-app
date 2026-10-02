@@ -1,6 +1,6 @@
 # Scanner Evidence Contract
 
-Sprint 49 introduced evidence metadata and command safety. Sprint 50 enables passive HotSpot and PPP Active evidence collection without changing device classification.
+Sprint 49 introduced evidence metadata and command safety. Sprint 50 enabled passive HotSpot and PPP Active evidence. Sprint 51 enables passive IP Neighbor evidence and separate manufacturer metadata without changing device classification.
 
 ## Version
 
@@ -24,8 +24,9 @@ Sprint 50 enables these exact optional read-only commands:
 - `/ip hotspot host print terse without-paging proplist=mac-address,address,to-address,server,bridge-port`
 - `/ip hotspot ip-binding print terse without-paging proplist=mac-address,address,to-address,server,type,disabled`
 - `/ppp active print terse without-paging proplist=caller-id,address,service`
+- `/ip neighbor print terse without-paging proplist=mac-address,address,identity,interface,interface-name,platform,board,version,discovered-by,system-caps,system-caps-enabled,running`
 
-IP Neighbor remains disabled and is reported as `not_collected`.
+All optional sources use the same bounded timeout, output limit, row limit and failure isolation.
 
 `/ppp secret print` is not allowed. Active diagnostics such as Torch, IP Scan, MAC Scan, packet sniffing, bandwidth tests and wireless scans are also excluded.
 
@@ -53,7 +54,7 @@ Optional commands have a shorter per-command timeout and a bounded output size. 
 
 Every configured scanner command must use an explicitly approved RouterOS menu followed by `print`. Mutation operations, router file output, continuous `follow`/`interval` output, scripts, provisioning, session disconnection and configuration changes are rejected.
 
-The exact allow-list permits the four enabled commands above. It also retains the disabled Sprint 49 IP Neighbor command shape for future work, but Sprint 50 does not configure or execute it.
+The exact allow-list permits only the enabled canonical commands above.
 
 Additional arguments, alternative field lists, abbreviations, command separators, scripts and trailing syntax are rejected. The same exact command is checked before network activity and immediately before Paramiko execution.
 
@@ -68,6 +69,14 @@ HotSpot IP Binding preserves `regular`, `bypassed`, `blocked` or other safely re
 PPP Active is passive session evidence. `caller_id` is indexed as a MAC only when `service` is exactly `pppoe` (case-insensitive) and the value is a syntactically valid MAC. Other PPP services and malformed caller IDs remain safe contextual rows but do not become MAC evidence.
 
 Missing, empty, unavailable, denied, timed-out or uncollected subscriber evidence is neutral. Absence never raises infrastructure confidence.
+
+## Sprint 51 IP Neighbor semantics
+
+IP Neighbor is positive evidence that a device advertises through MNDP, CDP or LLDP. It does not establish ISP ownership, subscriber ownership, device role or access-point status. Subscriber-owned routers and switches can appear in this table. Missing neighbor evidence is neutral.
+
+The safe fields are `mac_address`, `address`, `identity`, `interface`, `interface_name`, `platform`, `board`, `version`, `discovered_by`, `system_caps`, `system_caps_enabled` and `running`. `software-id`, comments and arbitrary RouterOS fields are excluded.
+
+`neighbor_evidence` is a separate MAC-keyed index. Duplicate advertisements are merged into deterministic value lists so conflicting identities or interfaces remain visible. It is not merged into subscriber `mac_evidence` and is not consumed by classification.
 
 ## Privacy and sanitization
 
@@ -88,8 +97,12 @@ Valid MACs are normalized to uppercase colon-separated form. Invalid values are 
 
 `mac_evidence` is a lightweight JSON index derived from safe evidence rows. Each valid MAC may record `hotspot_active`, `hotspot_host`, `hotspot_ip_binding_types` and `pppoe_active`. The index is metadata only and is not consumed by classification, scoring, topology or fault logic.
 
+## Manufacturer evidence
+
+`manufacturer_evidence` is produced by the offline IEEE registry resolver described in `MAC_MANUFACTURER_REGISTRY.md`. Manufacturer results remain separate from the legacy vendor field used by classification. Sprint 51 does not award manufacturer, neighbor, LLDP or MikroTik score bonuses.
+
 ## Backward compatibility
 
 The contract is additive JSON and requires no database migration. Existing detected-device rendering, rescoring, observations, push snapshots and old scan records continue to use their previous fields. Missing optional evidence has no effect on classification.
 
-Sprint 50 does not apply HotSpot or PPP penalties, neighbor bonuses, new device roles or score changes.
+Sprint 51 does not apply HotSpot or PPP penalties, neighbor bonuses, manufacturer bonuses, new device roles or score changes.

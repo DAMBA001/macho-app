@@ -23,7 +23,7 @@ class ScannerReadinessService
         '/ip hotspot host print terse without-paging proplist=mac-address,address,to-address,server,bridge-port',
         '/ip hotspot ip-binding print terse without-paging proplist=mac-address,address,to-address,server,type,disabled',
         '/ppp active print terse without-paging proplist=caller-id,address,service',
-        '/ip neighbor print terse without-paging proplist=mac-address,address,identity,board,version,interface',
+        '/ip neighbor print terse without-paging proplist=mac-address,address,identity,interface,interface-name,platform,board,version,discovered-by,system-caps,system-caps-enabled,running',
     ];
 
     public function scannerMode(): string

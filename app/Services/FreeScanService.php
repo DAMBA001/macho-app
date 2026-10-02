@@ -447,6 +447,52 @@ class FreeScanService
                     'address' => '198.51.100.12',
                 ],
             ],
+            'ip_neighbors' => [
+                [
+                    'mac_address' => '10:20:30:40:50:60',
+                    'address' => '192.0.2.21',
+                    'identity' => 'mock-routeros-neighbor',
+                    'interface' => 'ether3',
+                    'interface_name' => 'mock-uplink',
+                    'platform' => 'MikroTik',
+                    'board' => 'MockBoard-51',
+                    'version' => '7.mock',
+                    'discovered_by' => 'lldp,mndp',
+                    'system_caps' => 'bridge,router',
+                    'system_caps_enabled' => 'bridge,router',
+                    'running' => 'CAPsMAN',
+                ],
+                [
+                    'mac_address' => '10:20:30:40:50:60',
+                    'address' => '192.0.2.21',
+                    'identity' => 'mock-routeros-neighbor',
+                    'interface' => 'ether3',
+                    'platform' => 'MikroTik',
+                    'board' => 'MockBoard-51',
+                    'version' => '7.mock',
+                    'discovered_by' => 'lldp',
+                    'system_caps' => 'bridge,router',
+                    'system_caps_enabled' => 'router',
+                ],
+                [
+                    'mac_address' => '20:30:40:50:60:70',
+                    'identity' => 'mock-lldp-switch',
+                    'interface' => 'ether4',
+                    'interface_name' => 'mock-port-24',
+                    'platform' => 'MockSwitchOS',
+                    'discovered_by' => 'lldp',
+                    'system_caps' => 'bridge',
+                    'system_caps_enabled' => 'bridge',
+                ],
+                [
+                    'identity' => 'mock-malformed-mac-omitted',
+                    'interface' => 'ether5',
+                    'platform' => 'MockUnknown',
+                ],
+                ['mac_address' => '30:40:50:60:70:80', 'identity' => 'mock-ma-l-neighbor', 'interface' => 'ether6', 'discovered_by' => 'lldp'],
+                ['mac_address' => '40:50:60:70:80:90', 'identity' => 'mock-unknown-neighbor', 'interface' => 'ether7', 'discovered_by' => 'lldp'],
+                ['mac_address' => '01:00:5E:00:00:01', 'identity' => 'mock-group-address', 'interface' => 'ether8', 'discovered_by' => 'lldp'],
+            ],
         ];
 
         $macEvidence = [
@@ -488,6 +534,43 @@ class FreeScanService
             ],
         ];
 
+        $neighborEvidence = [
+            '10:20:30:40:50:60' => [
+                'addresses' => ['192.0.2.21'],
+                'identities' => ['mock-routeros-neighbor'],
+                'interfaces' => ['ether3'],
+                'interface_names' => ['mock-uplink'],
+                'platforms' => ['MikroTik'],
+                'boards' => ['MockBoard-51'],
+                'versions' => ['7.mock'],
+                'discovered_by' => ['lldp', 'mndp'],
+                'system_caps' => ['bridge', 'router'],
+                'system_caps_enabled' => ['bridge', 'router'],
+                'running' => ['CAPsMAN'],
+            ],
+            '20:30:40:50:60:70' => [
+                'identities' => ['mock-lldp-switch'],
+                'interfaces' => ['ether4'],
+                'interface_names' => ['mock-port-24'],
+                'platforms' => ['MockSwitchOS'],
+                'discovered_by' => ['lldp'],
+                'system_caps' => ['bridge'],
+                'system_caps_enabled' => ['bridge'],
+            ],
+            '30:40:50:60:70:80' => ['identities' => ['mock-ma-l-neighbor'], 'interfaces' => ['ether6'], 'discovered_by' => ['lldp']],
+            '40:50:60:70:80:90' => ['identities' => ['mock-unknown-neighbor'], 'interfaces' => ['ether7'], 'discovered_by' => ['lldp']],
+            '01:00:5E:00:00:01' => ['identities' => ['mock-group-address'], 'interfaces' => ['ether8'], 'discovered_by' => ['lldp']],
+        ];
+
+        $manufacturerEvidence = [
+            '10:20:30:40:50:60' => ['status' => 'matched', 'organization' => 'Mock MA-S Longest-Prefix Organization', 'registry' => 'MA-S', 'prefix' => '102030405', 'prefix_length' => 36, 'source' => 'ieee'],
+            '20:30:40:50:60:70' => ['status' => 'matched', 'organization' => 'Mock MA-M Organization', 'registry' => 'MA-M', 'prefix' => '2030405', 'prefix_length' => 28, 'source' => 'ieee'],
+            '30:40:50:60:70:80' => ['status' => 'matched', 'organization' => 'Mock MA-L Organization', 'registry' => 'MA-L', 'prefix' => '304050', 'prefix_length' => 24, 'source' => 'ieee'],
+            '40:50:60:70:80:90' => ['status' => 'unresolved'],
+            '02:50:00:00:00:01' => ['status' => 'local'],
+            '01:00:5E:00:00:01' => ['status' => 'multicast'],
+        ];
+
         return [
             'success' => true,
             'mode' => 'mock',
@@ -507,10 +590,12 @@ class FreeScanService
                 'hotspot_hosts' => ['status' => 'collected', 'row_count' => count($subscriberEvidence['hotspot_hosts']), 'duration_ms' => 0],
                 'hotspot_ip_bindings' => ['status' => 'collected', 'row_count' => count($subscriberEvidence['hotspot_ip_bindings']), 'duration_ms' => 0],
                 'ppp_active' => ['status' => 'collected', 'row_count' => count($subscriberEvidence['ppp_active']), 'duration_ms' => 0],
-                'ip_neighbors' => ['status' => 'not_collected', 'row_count' => 0, 'duration_ms' => 0],
+                'ip_neighbors' => ['status' => 'collected', 'row_count' => count($subscriberEvidence['ip_neighbors']), 'duration_ms' => 0],
             ],
             'evidence' => $subscriberEvidence,
             'mac_evidence' => $macEvidence,
+            'neighbor_evidence' => $neighborEvidence,
+            'manufacturer_evidence' => $manufacturerEvidence,
             'gateway' => [
                 'router_identity' => 'Mock-MikroTik-Gateway-' . $device->id,
                 'board_name' => 'RB951Ui-2HnD',
