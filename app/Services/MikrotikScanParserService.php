@@ -4,9 +4,12 @@ namespace App\Services;
 
 class MikrotikScanParserService
 {
-    public function __construct(private ?MacManufacturerRegistryService $manufacturerRegistry = null)
-    {
+    public function __construct(
+        private ?MacManufacturerRegistryService $manufacturerRegistry = null,
+        private ?DeviceIdentityService $deviceIdentity = null
+    ) {
         $this->manufacturerRegistry ??= new MacManufacturerRegistryService;
+        $this->deviceIdentity ??= new DeviceIdentityService($this->manufacturerRegistry);
     }
 
     private const SOURCE_STATUSES = [
@@ -321,7 +324,7 @@ class MikrotikScanParserService
             $device['device_category'] = 'router';
             $device['detection_reasons'][] = 'Gateway interface MAC; not an AP candidate';
 
-            return $device;
+            return $this->attachIdentity($device, $subscriberEvidence, $neighborEvidence, $manufacturerEvidence);
         }
 
         $apHostname = preg_match('/(^|[-_.])(ap|cpe|ubnt|radio|tower|ew\d+|eap|wap|omada)([-_.]|$)|nanostation|litebeam|powerbeam|airgrid|airmax|rocket|sector/i', $hostName) === 1;
@@ -342,7 +345,7 @@ class MikrotikScanParserService
             $device['detection_reasons'][] = 'Hostname resembles router or gateway';
             $device['detection_warnings'][] = 'Router-mode or NAT devices can hide downstream APs.';
 
-            return $device;
+            return $this->attachIdentity($device, $subscriberEvidence, $neighborEvidence, $manufacturerEvidence);
         }
 
         if ($clientHostname || in_array($vendor, ['Apple', 'Samsung'], true)) {
@@ -353,7 +356,7 @@ class MikrotikScanParserService
                 $device['detection_reasons'][] = 'Appears as a DHCP client';
             }
 
-            return $device;
+            return $this->attachIdentity($device, $subscriberEvidence, $neighborEvidence, $manufacturerEvidence);
         }
 
         $score = 0;
@@ -427,7 +430,7 @@ class MikrotikScanParserService
             $device['device_category'] = 'likely_ap';
             $device['detection_warnings'][] = 'Needs field verification before confirming as an AP.';
 
-            return $device;
+            return $this->attachIdentity($device, $subscriberEvidence, $neighborEvidence, $manufacturerEvidence);
         }
 
         if ($score >= 50) {
@@ -435,7 +438,7 @@ class MikrotikScanParserService
             $device['device_category'] = 'possible_ap';
             $device['detection_warnings'][] = 'Needs field verification before confirming as an AP.';
 
-            return $device;
+            return $this->attachIdentity($device, $subscriberEvidence, $neighborEvidence, $manufacturerEvidence);
         }
 
         $device['confidence_score'] = max($score, 0);
@@ -444,7 +447,7 @@ class MikrotikScanParserService
             $device['detection_reasons'][] = 'Seen only in limited read-only scan data';
         }
 
-        return $device;
+        return $this->attachIdentity($device, $subscriberEvidence, $neighborEvidence, $manufacturerEvidence);
     }
 
     private function subscriberEvidenceAdjustment(array $evidence, array &$reasons): array
@@ -560,6 +563,18 @@ class MikrotikScanParserService
             fn ($value) => is_scalar($value) ? trim((string) $value) : '',
             $values
         ), fn (string $value) => $value !== ''));
+    }
+
+    private function attachIdentity(array $device, array $subscriberEvidence = [], array $neighborEvidence = [], array $manufacturerEvidence = []): array
+    {
+        $identity = $this->deviceIdentity->identify($device, $subscriberEvidence, $neighborEvidence, $manufacturerEvidence);
+        $device['device_type'] = $identity['device_type'];
+        $device['network_role'] = $identity['network_role'];
+        $device['ownership_confidence'] = $identity['ownership_confidence'];
+        $device['identification_confidence'] = $identity['identification_confidence'];
+        $device['identity_signals'] = $identity['signals'];
+
+        return $device;
     }
 
     private function baseDevice(string $mac, bool $isGateway = false): array
