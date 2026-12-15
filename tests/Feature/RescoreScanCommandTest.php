@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Account;
 use App\Models\DetectedDevice;
+use App\Models\DeviceObservation;
 use App\Models\MikrotikDevice;
 use App\Models\ScanResult;
 use App\Models\Site;
@@ -14,7 +15,7 @@ class RescoreScanCommandTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_rescore_command_keeps_sprint_51_evidence_classification_neutral(): void
+    public function test_rescore_command_uses_persisted_sprint_50_and_51_evidence(): void
     {
         $scan = $this->scanWithDetectedDevices(includeSprint51Evidence: true);
         $savedPayload = $scan->raw_summary_json;
@@ -24,13 +25,18 @@ class RescoreScanCommandTest extends TestCase
             ->expectsOutput('devices_updated: 3')
             ->assertExitCode(0);
 
-        $this->assertExpectedClassifications($scan);
+        $this->assertEvidenceAwareClassifications($scan);
         $this->assertSame($savedPayload, $scan->refresh()->raw_summary_json);
         $this->assertArrayHasKey('source_status', $scan->raw_summary_json);
         $this->assertArrayHasKey('evidence', $scan->raw_summary_json);
         $this->assertArrayHasKey('mac_evidence', $scan->raw_summary_json);
         $this->assertArrayHasKey('neighbor_evidence', $scan->raw_summary_json);
         $this->assertArrayHasKey('manufacturer_evidence', $scan->raw_summary_json);
+
+        $observation = DeviceObservation::where('mac_address', '58:B4:BB:F1:70:9C')->firstOrFail();
+        $this->assertSame('unknown', $observation->device_category);
+        $this->assertSame(5, $observation->confidence_score);
+        $this->assertContains('PPPoE Active subscriber association (-65)', $observation->reasons_json['reasons']);
     }
 
     public function test_rescore_command_accepts_legacy_payload_without_additive_evidence(): void
@@ -47,7 +53,7 @@ class RescoreScanCommandTest extends TestCase
             ->expectsOutput('devices_updated: 3')
             ->assertExitCode(0);
 
-        $this->assertExpectedClassifications($scan);
+        $this->assertLegacyClassifications($scan);
         $this->assertSame($savedPayload, $scan->refresh()->raw_summary_json);
     }
 
@@ -195,7 +201,23 @@ class RescoreScanCommandTest extends TestCase
         ];
     }
 
-    private function assertExpectedClassifications(ScanResult $scan): void
+    private function assertEvidenceAwareClassifications(ScanResult $scan): void
+    {
+        $devices = $scan->detectedDevices()->get()->keyBy('mac_address');
+
+        $this->assertSame('unknown', $devices['58:B4:BB:F1:70:9C']->device_category);
+        $this->assertSame(5, $devices['58:B4:BB:F1:70:9C']->confidence_score);
+        $this->assertContains('Strong network-device neighbor evidence supports infrastructure (+10)', $devices['58:B4:BB:F1:70:9C']->detection_reasons);
+        $this->assertContains('HotSpot Active subscriber association (-55)', $devices['58:B4:BB:F1:70:9C']->detection_reasons);
+        $this->assertContains('PPPoE Active subscriber association (-65)', $devices['58:B4:BB:F1:70:9C']->detection_reasons);
+        $this->assertContains('Network-device evidence and subscriber association coexist', $devices['58:B4:BB:F1:70:9C']->detection_reasons);
+        $this->assertSame('client', $devices['1E:32:C2:21:C3:78']->device_category);
+        $this->assertSame(20, $devices['1E:32:C2:21:C3:78']->confidence_score);
+        $this->assertSame('router', $devices['AA:BB:CC:DD:EE:01']->device_category);
+        $this->assertSame(0, $devices['AA:BB:CC:DD:EE:01']->confidence_score);
+    }
+
+    private function assertLegacyClassifications(ScanResult $scan): void
     {
         $devices = $scan->detectedDevices()->get()->keyBy('mac_address');
 

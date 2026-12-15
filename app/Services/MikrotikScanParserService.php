@@ -6,7 +6,7 @@ class MikrotikScanParserService
 {
     public function __construct(private ?MacManufacturerRegistryService $manufacturerRegistry = null)
     {
-        $this->manufacturerRegistry ??= new MacManufacturerRegistryService();
+        $this->manufacturerRegistry ??= new MacManufacturerRegistryService;
     }
 
     private const SOURCE_STATUSES = [
@@ -26,6 +26,19 @@ class MikrotikScanParserService
         'ppp_active' => ['caller_id', 'address', 'service'],
         'ip_neighbors' => ['mac_address', 'address', 'identity', 'interface', 'interface_name', 'platform', 'board', 'version', 'discovered_by', 'system_caps', 'system_caps_enabled', 'running'],
     ];
+
+    private const SUBSCRIBER_EVIDENCE_WEIGHTS = [
+        'hotspot_active' => -55,
+        'hotspot_host' => -10,
+        'regular' => -5,
+        'blocked' => -20,
+        'bypassed' => 0,
+        'pppoe_active' => -65,
+    ];
+
+    private const NEIGHBOR_NETWORK_DEVICE_BONUS = 10;
+
+    private const MANUFACTURER_NETWORK_DEVICE_BONUS = 5;
 
     public function parse(array $scannerResult): array
     {
@@ -54,12 +67,6 @@ class MikrotikScanParserService
 
         $interfaceMacs = $this->interfaceMacs($interfaces);
         $gatewayMac = $interfaceMacs[0] ?? '00:00:00:00:00:00';
-        $detectedDevices = $this->detectedDevices($bridgeHosts, $dhcpLeases, $arpEntries, $interfaceMacs);
-        $apMacSnapshot = collect($detectedDevices)
-            ->where('device_category', 'likely_ap')
-            ->pluck('mac_address')
-            ->values()
-            ->all();
 
         if ($bridgeHosts === []) {
             return [
@@ -72,18 +79,28 @@ class MikrotikScanParserService
             ];
         }
 
-        $apLikeCount = collect($detectedDevices)
-            ->whereIn('device_category', ['likely_ap', 'possible_ap'])
-            ->count();
         $evidence = $this->sanitizeEvidence($scannerResult['evidence'] ?? []);
         $macEvidence = $this->buildMacEvidence($evidence);
         $neighborEvidence = $this->buildNeighborEvidence($evidence['ip_neighbors'] ?? []);
-        $observedMacs = collect($detectedDevices)
+        $deviceCandidates = $this->detectedDeviceCandidates($bridgeHosts, $dhcpLeases, $arpEntries, $interfaceMacs);
+        $observedMacs = collect($deviceCandidates)
             ->pluck('mac_address')
             ->merge(array_keys($macEvidence))
             ->merge(array_keys($neighborEvidence))
             ->filter(fn ($mac) => is_string($mac))
             ->unique()
+            ->values()
+            ->all();
+        $manufacturerEvidence = $this->manufacturerRegistry->resolveMany($observedMacs);
+        $detectedDevices = $this->classifyDetectedDevices(
+            $deviceCandidates,
+            $macEvidence,
+            $neighborEvidence,
+            $manufacturerEvidence
+        );
+        $apMacSnapshot = collect($detectedDevices)
+            ->where('device_category', 'likely_ap')
+            ->pluck('mac_address')
             ->values()
             ->all();
 
@@ -98,7 +115,7 @@ class MikrotikScanParserService
             'evidence' => $evidence,
             'mac_evidence' => $macEvidence,
             'neighbor_evidence' => $neighborEvidence,
-            'manufacturer_evidence' => $this->manufacturerRegistry->resolveMany($observedMacs),
+            'manufacturer_evidence' => $manufacturerEvidence,
             'gateway' => [
                 'router_identity' => $identity ?: 'Unknown MikroTik',
                 'board_name' => $resource['board_name'] ?? null,
@@ -118,7 +135,7 @@ class MikrotikScanParserService
             ],
             'fingerprint' => [
                 'gateway_mac' => $gatewayMac,
-                'fingerprint_hash' => hash('sha256', $gatewayMac . implode(',', $interfaceMacs)),
+                'fingerprint_hash' => hash('sha256', $gatewayMac.implode(',', $interfaceMacs)),
                 'interface_macs' => $interfaceMacs,
                 'ap_mac_snapshot' => $apMacSnapshot,
             ],
@@ -199,7 +216,7 @@ class MikrotikScanParserService
         return $rows;
     }
 
-    private function detectedDevices(array $bridgeHosts, array $dhcpLeases, array $arpEntries, array $interfaceMacs): array
+    private function detectedDeviceCandidates(array $bridgeHosts, array $dhcpLeases, array $arpEntries, array $interfaceMacs): array
     {
         $devices = [];
         $gatewayMacs = array_flip($interfaceMacs);
@@ -241,15 +258,37 @@ class MikrotikScanParserService
             $devices[$mac]['arp_ip'] = $row['address'] ?? null;
         }
 
+        return array_values($devices);
+    }
+
+    private function classifyDetectedDevices(
+        array $devices,
+        array $macEvidence,
+        array $neighborEvidence,
+        array $manufacturerEvidence
+    ): array {
         return collect($devices)
-            ->map(fn (array $device) => $this->classifyDevice($device))
+            ->map(function (array $device) use ($macEvidence, $neighborEvidence, $manufacturerEvidence): array {
+                $mac = $device['mac_address'];
+
+                return $this->classifyDevice(
+                    $device,
+                    $macEvidence[$mac] ?? [],
+                    $neighborEvidence[$mac] ?? [],
+                    $manufacturerEvidence[$mac] ?? []
+                );
+            })
             ->sortByDesc('confidence_score')
             ->values()
             ->all();
     }
 
-    public function classifyDetectedDevice(array $device): array
-    {
+    public function classifyDetectedDevice(
+        array $device,
+        array $subscriberEvidence = [],
+        array $neighborEvidence = [],
+        array $manufacturerEvidence = []
+    ): array {
         $base = $this->baseDevice($this->normalizeMac($device['mac_address'] ?? '') ?: '00:00:00:00:00:00', (bool) ($device['is_gateway'] ?? false));
 
         return $this->classifyDevice(array_merge($base, [
@@ -261,11 +300,15 @@ class MikrotikScanParserService
             'dhcp_ip' => $device['dhcp_ip'] ?? null,
             'dhcp_hostname' => $device['dhcp_hostname'] ?? null,
             'arp_ip' => $device['arp_ip'] ?? null,
-        ]));
+        ]), $subscriberEvidence, $neighborEvidence, $manufacturerEvidence);
     }
 
-    private function classifyDevice(array $device): array
-    {
+    private function classifyDevice(
+        array $device,
+        array $subscriberEvidence = [],
+        array $neighborEvidence = [],
+        array $manufacturerEvidence = []
+    ): array {
         $vendor = $this->vendorForMac($device['mac_address']);
         $hostName = strtolower((string) $device['dhcp_hostname']);
         $ip = $device['dhcp_ip'] ?: $device['arp_ip'];
@@ -320,7 +363,7 @@ class MikrotikScanParserService
         }
         if ($lanBridgePort) {
             $score += 10;
-            $device['detection_reasons'][] = 'Connected through LAN-facing bridge port ' . $device['bridge_interface'];
+            $device['detection_reasons'][] = 'Connected through LAN-facing bridge port '.$device['bridge_interface'];
         }
         if ($apHostname) {
             $score += 35;
@@ -353,10 +396,37 @@ class MikrotikScanParserService
             $device['detection_reasons'][] = 'DHCP hostname is only a MAC/client-id, not infrastructure evidence';
         }
 
+        $legacyScore = $score;
+        $strongNeighborEvidence = $this->hasStrongNetworkNeighborEvidence($neighborEvidence);
+        $networkManufacturer = $this->networkManufacturer($manufacturerEvidence);
+        $legacyInfrastructureCandidate = $legacyScore >= 50 || $apHostname || $networkVendor;
+
+        if ($strongNeighborEvidence && $legacyInfrastructureCandidate) {
+            $score += self::NEIGHBOR_NETWORK_DEVICE_BONUS;
+            $device['detection_reasons'][] = 'Strong network-device neighbor evidence supports infrastructure (+'.self::NEIGHBOR_NETWORK_DEVICE_BONUS.')';
+        }
+
+        if ($networkManufacturer !== null && $legacyInfrastructureCandidate && ! $networkVendor) {
+            $score += self::MANUFACTURER_NETWORK_DEVICE_BONUS;
+            $device['detection_reasons'][] = 'IEEE manufacturer '.$networkManufacturer.' supports network equipment (+'.self::MANUFACTURER_NETWORK_DEVICE_BONUS.')';
+        }
+
+        [$subscriberAdjustment, $hasSubscriberAssociation] = $this->subscriberEvidenceAdjustment(
+            $subscriberEvidence,
+            $device['detection_reasons']
+        );
+        $score += $subscriberAdjustment;
+
+        if ($hasSubscriberAssociation && ($networkVendor || $strongNeighborEvidence || $networkManufacturer !== null)) {
+            $device['detection_reasons'][] = 'Network-device evidence and subscriber association coexist';
+            $device['detection_warnings'][] = 'Conflicting evidence: ownership is not inferred from subscriber association.';
+        }
+
         if ($score >= 70) {
             $device['confidence_score'] = min($score, 95);
             $device['device_category'] = 'likely_ap';
             $device['detection_warnings'][] = 'Needs field verification before confirming as an AP.';
+
             return $device;
         }
 
@@ -364,6 +434,7 @@ class MikrotikScanParserService
             $device['confidence_score'] = $score;
             $device['device_category'] = 'possible_ap';
             $device['detection_warnings'][] = 'Needs field verification before confirming as an AP.';
+
             return $device;
         }
 
@@ -374,6 +445,121 @@ class MikrotikScanParserService
         }
 
         return $device;
+    }
+
+    private function subscriberEvidenceAdjustment(array $evidence, array &$reasons): array
+    {
+        $adjustment = 0;
+        $hasAssociation = false;
+
+        if (($evidence['hotspot_active'] ?? false) === true) {
+            $weight = self::SUBSCRIBER_EVIDENCE_WEIGHTS['hotspot_active'];
+            $adjustment += $weight;
+            $hasAssociation = true;
+            $reasons[] = "HotSpot Active subscriber association ({$weight})";
+        }
+
+        if (($evidence['hotspot_host'] ?? false) === true) {
+            $weight = self::SUBSCRIBER_EVIDENCE_WEIGHTS['hotspot_host'];
+            $adjustment += $weight;
+            $hasAssociation = true;
+            $reasons[] = "HotSpot Host subscriber association ({$weight})";
+        }
+
+        $bindingTypes = is_array($evidence['hotspot_ip_binding_types'] ?? null)
+            ? $evidence['hotspot_ip_binding_types']
+            : [];
+        $bindingTypes = array_values(array_unique(array_map(
+            fn ($type) => strtolower(trim((string) $type)),
+            $bindingTypes
+        )));
+
+        foreach (['regular', 'blocked', 'bypassed'] as $type) {
+            if (! in_array($type, $bindingTypes, true)) {
+                continue;
+            }
+
+            $weight = self::SUBSCRIBER_EVIDENCE_WEIGHTS[$type];
+            $adjustment += $weight;
+            $label = ucfirst($type);
+
+            if ($type === 'bypassed') {
+                $reasons[] = "HotSpot {$label} IP binding treated as neutral ({$weight})";
+
+                continue;
+            }
+
+            $hasAssociation = true;
+            $reasons[] = "HotSpot {$label} IP binding subscriber association ({$weight})";
+        }
+
+        if (($evidence['pppoe_active'] ?? false) === true) {
+            $weight = self::SUBSCRIBER_EVIDENCE_WEIGHTS['pppoe_active'];
+            $adjustment += $weight;
+            $hasAssociation = true;
+            $reasons[] = "PPPoE Active subscriber association ({$weight})";
+        }
+
+        return [$adjustment, $hasAssociation];
+    }
+
+    private function hasStrongNetworkNeighborEvidence(array $evidence): bool
+    {
+        $platformIdentity = strtolower(implode(' ', array_merge(
+            $this->stringList($evidence['platforms'] ?? []),
+            $this->stringList($evidence['identities'] ?? [])
+        )));
+        $networkTerms = '/routeros|mikrotik|router|switch|wireless|access[ -]?point|ubiquiti|tenda|tp[ -]?link|cambium|cisco|aruba|ruckus|ruijie|netgear/i';
+
+        if ($platformIdentity !== '' && preg_match($networkTerms, $platformIdentity) === 1) {
+            return true;
+        }
+
+        $hasDiscovery = $this->stringList($evidence['discovered_by'] ?? []) !== [];
+        if (! $hasDiscovery) {
+            return false;
+        }
+
+        if ($this->stringList($evidence['boards'] ?? []) !== []) {
+            return true;
+        }
+
+        $capabilities = strtolower(implode(' ', array_merge(
+            $this->stringList($evidence['system_caps'] ?? []),
+            $this->stringList($evidence['system_caps_enabled'] ?? [])
+        )));
+
+        return preg_match('/router|bridge|switch|wlan|access[ -]?point/i', $capabilities) === 1;
+    }
+
+    private function networkManufacturer(array $evidence): ?string
+    {
+        if (($evidence['status'] ?? null) !== 'matched' || ! is_string($evidence['organization'] ?? null)) {
+            return null;
+        }
+
+        $organization = trim($evidence['organization']);
+        if ($organization === '') {
+            return null;
+        }
+
+        if (preg_match('/mikrotik|ubiquiti|\bubnt\b|cambium|cisco|tp[ -]?link|tenda|d[ -]?link|ruijie|aruba|ruckus|grandstream|netgear|huawei|\bzte\b/i', $organization) !== 1) {
+            return null;
+        }
+
+        return substr($organization, 0, 120);
+    }
+
+    private function stringList(mixed $values): array
+    {
+        if (! is_array($values)) {
+            return [];
+        }
+
+        return array_values(array_filter(array_map(
+            fn ($value) => is_scalar($value) ? trim((string) $value) : '',
+            $values
+        ), fn (string $value) => $value !== ''));
     }
 
     private function baseDevice(string $mac, bool $isGateway = false): array

@@ -11,7 +11,6 @@ use App\Models\MikrotikFingerprint;
 use App\Models\ScanResult;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 
 class FreeScanService
 {
@@ -229,7 +228,7 @@ class FreeScanService
                 'ap_scan_completed',
                 'info',
                 'AP scan completed',
-                'Scan detected ' . count($scanData['detected_devices']) . ' devices from ' . $device->name . '.',
+                'Scan detected '.count($scanData['detected_devices']).' devices from '.$device->name.'.',
                 $device->id,
                 'ScanResult',
                 $scanResult->id
@@ -280,10 +279,12 @@ class FreeScanService
                 'vendor' => 'TP-Link',
                 'source_bridge' => true,
                 'source_dhcp' => false,
-                'source_arp' => false,
+                'source_arp' => true,
+                'bridge_interface' => 'ether2',
+                'is_gateway' => false,
                 'dhcp_ip' => null,
                 'dhcp_hostname' => null,
-                'arp_ip' => null,
+                'arp_ip' => '192.0.2.254',
                 'confidence_score' => 90,
                 'device_category' => 'likely_ap',
             ],
@@ -292,10 +293,12 @@ class FreeScanService
                 'vendor' => 'TP-Link',
                 'source_bridge' => true,
                 'source_dhcp' => false,
-                'source_arp' => false,
+                'source_arp' => true,
+                'bridge_interface' => 'ether3',
+                'is_gateway' => false,
                 'dhcp_ip' => null,
                 'dhcp_hostname' => null,
-                'arp_ip' => null,
+                'arp_ip' => '192.0.2.253',
                 'confidence_score' => 88,
                 'device_category' => 'likely_ap',
             ],
@@ -304,10 +307,12 @@ class FreeScanService
                 'vendor' => 'TP-Link',
                 'source_bridge' => true,
                 'source_dhcp' => false,
-                'source_arp' => false,
+                'source_arp' => true,
+                'bridge_interface' => 'ether4',
+                'is_gateway' => false,
                 'dhcp_ip' => null,
                 'dhcp_hostname' => null,
-                'arp_ip' => null,
+                'arp_ip' => '198.51.100.254',
                 'confidence_score' => 86,
                 'device_category' => 'likely_ap',
             ],
@@ -316,10 +321,12 @@ class FreeScanService
                 'vendor' => 'Tenda',
                 'source_bridge' => true,
                 'source_dhcp' => false,
-                'source_arp' => false,
+                'source_arp' => true,
+                'bridge_interface' => 'ether5',
+                'is_gateway' => false,
                 'dhcp_ip' => null,
                 'dhcp_hostname' => null,
-                'arp_ip' => null,
+                'arp_ip' => '198.51.100.253',
                 'confidence_score' => 82,
                 'device_category' => 'likely_ap',
             ],
@@ -328,10 +335,12 @@ class FreeScanService
                 'vendor' => 'Tenda',
                 'source_bridge' => true,
                 'source_dhcp' => false,
-                'source_arp' => false,
+                'source_arp' => true,
+                'bridge_interface' => 'ether6',
+                'is_gateway' => false,
                 'dhcp_ip' => null,
                 'dhcp_hostname' => null,
-                'arp_ip' => null,
+                'arp_ip' => '203.0.113.254',
                 'confidence_score' => 80,
                 'device_category' => 'likely_ap',
             ],
@@ -379,6 +388,11 @@ class FreeScanService
                 'address' => '192.0.2.10',
                 'server' => 'mock-hotspot',
                 'login_by' => 'cookie',
+            ], [
+                'mac_address' => $apMacs[1],
+                'address' => '192.0.2.253',
+                'server' => 'mock-hotspot',
+                'login_by' => 'mac',
             ]],
             'hotspot_hosts' => [
                 [
@@ -429,6 +443,14 @@ class FreeScanService
                     'type' => 'mock-custom',
                     'disabled' => 'true',
                 ],
+                [
+                    'mac_address' => $apMacs[3],
+                    'address' => '198.51.100.253',
+                    'to_address' => '198.51.100.253',
+                    'server' => 'mock-hotspot',
+                    'type' => 'bypassed',
+                    'disabled' => 'false',
+                ],
             ],
             'ppp_active' => [
                 [
@@ -445,6 +467,11 @@ class FreeScanService
                     'service' => 'l2tp',
                     'caller_id' => '203.0.113.25',
                     'address' => '198.51.100.12',
+                ],
+                [
+                    'service' => 'pppoe',
+                    'caller_id' => $apMacs[2],
+                    'address' => '198.51.100.254',
                 ],
             ],
             'ip_neighbors' => [
@@ -492,6 +519,28 @@ class FreeScanService
                 ['mac_address' => '30:40:50:60:70:80', 'identity' => 'mock-ma-l-neighbor', 'interface' => 'ether6', 'discovered_by' => 'lldp'],
                 ['mac_address' => '40:50:60:70:80:90', 'identity' => 'mock-unknown-neighbor', 'interface' => 'ether7', 'discovered_by' => 'lldp'],
                 ['mac_address' => '01:00:5E:00:00:01', 'identity' => 'mock-group-address', 'interface' => 'ether8', 'discovered_by' => 'lldp'],
+                [
+                    'mac_address' => $apMacs[2],
+                    'address' => '198.51.100.254',
+                    'identity' => 'mock-subscriber-router',
+                    'interface' => 'ether4',
+                    'platform' => 'MikroTik',
+                    'board' => 'Mock-RouterBoard-PPPoE',
+                    'discovered_by' => 'lldp,mndp',
+                    'system_caps' => 'bridge,router',
+                    'system_caps_enabled' => 'bridge,router',
+                ],
+                [
+                    'mac_address' => $apMacs[4],
+                    'address' => '203.0.113.254',
+                    'identity' => 'mock-infrastructure-neighbor',
+                    'interface' => 'ether6',
+                    'platform' => 'MikroTik',
+                    'board' => 'Mock-RouterBoard-Infrastructure',
+                    'discovered_by' => 'lldp,mndp',
+                    'system_caps' => 'bridge,router',
+                    'system_caps_enabled' => 'bridge,router',
+                ],
             ],
         ];
 
@@ -532,6 +581,24 @@ class FreeScanService
                 'hotspot_ip_binding_types' => ['mock-custom'],
                 'pppoe_active' => false,
             ],
+            $apMacs[1] => [
+                'hotspot_active' => true,
+                'hotspot_host' => false,
+                'hotspot_ip_binding_types' => [],
+                'pppoe_active' => false,
+            ],
+            $apMacs[2] => [
+                'hotspot_active' => false,
+                'hotspot_host' => false,
+                'hotspot_ip_binding_types' => [],
+                'pppoe_active' => true,
+            ],
+            $apMacs[3] => [
+                'hotspot_active' => false,
+                'hotspot_host' => false,
+                'hotspot_ip_binding_types' => ['bypassed'],
+                'pppoe_active' => false,
+            ],
         ];
 
         $neighborEvidence = [
@@ -560,6 +627,26 @@ class FreeScanService
             '30:40:50:60:70:80' => ['identities' => ['mock-ma-l-neighbor'], 'interfaces' => ['ether6'], 'discovered_by' => ['lldp']],
             '40:50:60:70:80:90' => ['identities' => ['mock-unknown-neighbor'], 'interfaces' => ['ether7'], 'discovered_by' => ['lldp']],
             '01:00:5E:00:00:01' => ['identities' => ['mock-group-address'], 'interfaces' => ['ether8'], 'discovered_by' => ['lldp']],
+            $apMacs[2] => [
+                'addresses' => ['198.51.100.254'],
+                'identities' => ['mock-subscriber-router'],
+                'interfaces' => ['ether4'],
+                'platforms' => ['MikroTik'],
+                'boards' => ['Mock-RouterBoard-PPPoE'],
+                'discovered_by' => ['lldp', 'mndp'],
+                'system_caps' => ['bridge', 'router'],
+                'system_caps_enabled' => ['bridge', 'router'],
+            ],
+            $apMacs[4] => [
+                'addresses' => ['203.0.113.254'],
+                'identities' => ['mock-infrastructure-neighbor'],
+                'interfaces' => ['ether6'],
+                'platforms' => ['MikroTik'],
+                'boards' => ['Mock-RouterBoard-Infrastructure'],
+                'discovered_by' => ['lldp', 'mndp'],
+                'system_caps' => ['bridge', 'router'],
+                'system_caps_enabled' => ['bridge', 'router'],
+            ],
         ];
 
         $manufacturerEvidence = [
@@ -569,7 +656,25 @@ class FreeScanService
             '40:50:60:70:80:90' => ['status' => 'unresolved'],
             '02:50:00:00:00:01' => ['status' => 'local'],
             '01:00:5E:00:00:01' => ['status' => 'multicast'],
+            $clientMacs[2] => ['status' => 'matched', 'organization' => 'Netgear Mock Equipment', 'registry' => 'MA-L', 'prefix' => 'E85A8B', 'prefix_length' => 24, 'source' => 'ieee'],
         ];
+
+        $classifier = new MikrotikScanParserService;
+        $detectedDevices = collect($detectedDevices)
+            ->map(fn (array $candidate): array => $classifier->classifyDetectedDevice(
+                $candidate,
+                $macEvidence[$candidate['mac_address']] ?? [],
+                $neighborEvidence[$candidate['mac_address']] ?? [],
+                $manufacturerEvidence[$candidate['mac_address']] ?? []
+            ))
+            ->values()
+            ->all();
+
+        $classifiedApMacs = collect($detectedDevices)
+            ->whereIn('device_category', ['likely_ap', 'possible_ap'])
+            ->pluck('mac_address')
+            ->values()
+            ->all();
 
         return [
             'success' => true,
@@ -583,7 +688,7 @@ class FreeScanService
                 'bridge_ports' => ['status' => 'not_collected', 'row_count' => 0, 'duration_ms' => 0],
                 'bridge_hosts' => ['status' => 'collected', 'row_count' => count($detectedDevices), 'duration_ms' => 0],
                 'ip_addresses' => ['status' => 'not_collected', 'row_count' => 0, 'duration_ms' => 0],
-                'arp_entries' => ['status' => 'collected', 'row_count' => count($clientMacs), 'duration_ms' => 0],
+                'arp_entries' => ['status' => 'collected', 'row_count' => count($detectedDevices), 'duration_ms' => 0],
                 'dhcp_leases' => ['status' => 'collected', 'row_count' => count($clientMacs), 'duration_ms' => 0],
                 'identity' => ['status' => 'collected', 'row_count' => 1, 'duration_ms' => 0],
                 'hotspot_active' => ['status' => 'collected', 'row_count' => count($subscriberEvidence['hotspot_active']), 'duration_ms' => 0],
@@ -597,7 +702,7 @@ class FreeScanService
             'neighbor_evidence' => $neighborEvidence,
             'manufacturer_evidence' => $manufacturerEvidence,
             'gateway' => [
-                'router_identity' => 'Mock-MikroTik-Gateway-' . $device->id,
+                'router_identity' => 'Mock-MikroTik-Gateway-'.$device->id,
                 'board_name' => 'RB951Ui-2HnD',
                 'routeros_version' => '6.49.10',
                 'gateway_mac' => $gatewayMac,
@@ -611,13 +716,13 @@ class FreeScanService
             'counts' => [
                 'bridge_hosts' => 8,
                 'dhcp_leases' => 3,
-                'arp_entries' => 3,
+                'arp_entries' => count($detectedDevices),
             ],
             'fingerprint' => [
                 'gateway_mac' => $gatewayMac,
-                'fingerprint_hash' => hash('sha256', $gatewayMac . implode(',', $interfaceMacs)),
+                'fingerprint_hash' => hash('sha256', $gatewayMac.implode(',', $interfaceMacs)),
                 'interface_macs' => $interfaceMacs,
-                'ap_mac_snapshot' => $apMacs,
+                'ap_mac_snapshot' => $classifiedApMacs,
             ],
             'detected_devices' => $detectedDevices,
         ];

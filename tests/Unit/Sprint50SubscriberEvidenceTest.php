@@ -10,7 +10,7 @@ use PHPUnit\Framework\TestCase;
 
 class Sprint50SubscriberEvidenceTest extends TestCase
 {
-    public function test_mock_evidence_is_deterministic_private_and_semantically_neutral(): void
+    public function test_mock_evidence_is_deterministic_private_and_contains_evidence_aware_examples(): void
     {
         $device = new MikrotikDevice;
         $device->id = 50;
@@ -26,7 +26,7 @@ class Sprint50SubscriberEvidenceTest extends TestCase
         $this->assertSame('collected', $first['source_status']['hotspot_ip_bindings']['status']);
         $this->assertSame('collected', $first['source_status']['ppp_active']['status']);
         $this->assertSame('collected', $first['source_status']['ip_neighbors']['status']);
-        $this->assertSame(['regular', 'bypassed', 'blocked', 'mock-custom'], array_column($first['evidence']['hotspot_ip_bindings'], 'type'));
+        $this->assertSame(['regular', 'bypassed', 'blocked', 'mock-custom', 'bypassed'], array_column($first['evidence']['hotspot_ip_bindings'], 'type'));
         $this->assertTrue($first['mac_evidence']['02:50:00:00:00:01']['hotspot_active']);
         $this->assertTrue($first['mac_evidence']['02:50:00:00:00:01']['hotspot_host']);
         $this->assertTrue($first['mac_evidence']['02:50:00:00:00:01']['pppoe_active']);
@@ -88,7 +88,7 @@ class Sprint50SubscriberEvidenceTest extends TestCase
         $this->assertStringNotContainsString('must-not-persist', $encoded);
     }
 
-    public function test_subscriber_evidence_does_not_change_classification(): void
+    public function test_subscriber_evidence_suppresses_ap_confidence_without_overriding_client_or_gateway_rules(): void
     {
         $fixture = $this->scannerFixture();
         $fixture['evidence'] = [
@@ -101,8 +101,10 @@ class Sprint50SubscriberEvidenceTest extends TestCase
         $parsed = (new MikrotikScanParserService)->parse($fixture);
         $devices = collect($parsed['detected_devices'])->keyBy('mac_address');
 
-        $this->assertSame('likely_ap', $devices['58:B4:BB:F1:70:9C']['device_category']);
-        $this->assertSame(95, $devices['58:B4:BB:F1:70:9C']['confidence_score']);
+        $this->assertSame('unknown', $devices['58:B4:BB:F1:70:9C']['device_category']);
+        $this->assertSame(0, $devices['58:B4:BB:F1:70:9C']['confidence_score']);
+        $this->assertContains('HotSpot Active subscriber association (-55)', $devices['58:B4:BB:F1:70:9C']['detection_reasons']);
+        $this->assertContains('PPPoE Active subscriber association (-65)', $devices['58:B4:BB:F1:70:9C']['detection_reasons']);
         $this->assertSame('client', $devices['1E:32:C2:21:C3:78']['device_category']);
         $this->assertSame(20, $devices['1E:32:C2:21:C3:78']['confidence_score']);
         $this->assertSame('router', $devices['AA:BB:CC:DD:EE:01']['device_category']);

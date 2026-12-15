@@ -292,8 +292,15 @@ Artisan::command('macho:rescore-scan {scanResult : Scan result ID}', function (M
         return 1;
     }
 
-    $rawDevices = collect($scanResult->raw_summary_json['detected_devices'] ?? [])
+    $rawSummary = $scanResult->raw_summary_json ?? [];
+    $rawDevices = collect($rawSummary['detected_devices'] ?? [])
         ->keyBy(fn (array $device) => strtoupper((string) ($device['mac_address'] ?? '')));
+    $subscriberEvidence = collect($rawSummary['mac_evidence'] ?? [])
+        ->mapWithKeys(fn (array $evidence, string $mac) => [strtoupper($mac) => $evidence]);
+    $neighborEvidence = collect($rawSummary['neighbor_evidence'] ?? [])
+        ->mapWithKeys(fn (array $evidence, string $mac) => [strtoupper($mac) => $evidence]);
+    $manufacturerEvidence = collect($rawSummary['manufacturer_evidence'] ?? [])
+        ->mapWithKeys(fn (array $evidence, string $mac) => [strtoupper($mac) => $evidence]);
 
     if ($rawDevices->isEmpty()) {
         $this->error('Scan result does not contain saved detected-device evidence.');
@@ -311,16 +318,22 @@ Artisan::command('macho:rescore-scan {scanResult : Scan result ID}', function (M
             continue;
         }
 
-        $evidence = $rawDevices->get(strtoupper($detectedDevice->mac_address), []);
-        $classified = $parser->classifyDetectedDevice(array_merge($evidence, [
-            'mac_address' => $detectedDevice->mac_address,
-            'source_bridge' => $detectedDevice->source_bridge,
-            'source_dhcp' => $detectedDevice->source_dhcp,
-            'source_arp' => $detectedDevice->source_arp,
-            'dhcp_ip' => $detectedDevice->dhcp_ip,
-            'dhcp_hostname' => $detectedDevice->dhcp_hostname,
-            'arp_ip' => $detectedDevice->arp_ip,
-        ]));
+        $mac = strtoupper($detectedDevice->mac_address);
+        $evidence = $rawDevices->get($mac, []);
+        $classified = $parser->classifyDetectedDevice(
+            array_merge($evidence, [
+                'mac_address' => $detectedDevice->mac_address,
+                'source_bridge' => $detectedDevice->source_bridge,
+                'source_dhcp' => $detectedDevice->source_dhcp,
+                'source_arp' => $detectedDevice->source_arp,
+                'dhcp_ip' => $detectedDevice->dhcp_ip,
+                'dhcp_hostname' => $detectedDevice->dhcp_hostname,
+                'arp_ip' => $detectedDevice->arp_ip,
+            ]),
+            $subscriberEvidence->get($mac, []),
+            $neighborEvidence->get($mac, []),
+            $manufacturerEvidence->get($mac, [])
+        );
 
         $detectedDevice->update([
             'vendor' => $classified['vendor'],

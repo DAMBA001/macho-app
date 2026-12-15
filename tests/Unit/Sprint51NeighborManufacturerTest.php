@@ -83,7 +83,7 @@ class Sprint51NeighborManufacturerTest extends TestCase
         $this->assertArrayNotHasKey('device_category', $parsed['manufacturer_evidence']['58:B4:BB:F1:70:9C']);
     }
 
-    public function test_neighbor_presence_and_absence_do_not_change_classification(): void
+    public function test_neighbor_evidence_strengthens_existing_candidate_without_changing_protected_roles(): void
     {
         $withoutNeighbor = $this->scannerFixture();
         $withoutNeighbor['evidence'] = [];
@@ -99,10 +99,12 @@ class Sprint51NeighborManufacturerTest extends TestCase
         $without = $parser->parse($withoutNeighbor);
         $with = $parser->parse($withNeighbor);
 
-        $this->assertSame($without['detected_devices'], $with['detected_devices']);
+        $withoutDevices = collect($without['detected_devices'])->keyBy('mac_address');
         $devices = collect($with['detected_devices'])->keyBy('mac_address');
+        $this->assertSame(95, $withoutDevices['58:B4:BB:F1:70:9C']['confidence_score']);
         $this->assertSame('likely_ap', $devices['58:B4:BB:F1:70:9C']['device_category']);
         $this->assertSame(95, $devices['58:B4:BB:F1:70:9C']['confidence_score']);
+        $this->assertContains('Strong network-device neighbor evidence supports infrastructure (+10)', $devices['58:B4:BB:F1:70:9C']['detection_reasons']);
         $this->assertSame('client', $devices['1E:32:C2:21:C3:78']['device_category']);
         $this->assertSame(20, $devices['1E:32:C2:21:C3:78']['confidence_score']);
         $this->assertSame('router', $devices['AA:BB:CC:DD:EE:01']['device_category']);
