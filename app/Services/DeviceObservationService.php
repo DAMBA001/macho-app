@@ -13,12 +13,42 @@ class DeviceObservationService
     public function ingestScanResult(ScanResult $scanResult): Collection
     {
         $scanResult->loadMissing('detectedDevices');
-        $rawDevices = collect($scanResult->raw_summary_json['detected_devices'] ?? [])
+        $raw = $scanResult->raw_summary_json ?? [];
+        $rawDevices = collect($raw['detected_devices'] ?? [])
             ->keyBy(fn (array $device) => $this->normalizeMac((string) ($device['mac_address'] ?? '')));
+        $macEvidence = collect($raw['mac_evidence'] ?? [])->mapWithKeys(fn ($v, $k) => [$this->normalizeMac((string) $k) => is_array($v) ? $v : []]);
+        $neighborEvidence = collect($raw['neighbor_evidence'] ?? [])->mapWithKeys(fn ($v, $k) => [$this->normalizeMac((string) $k) => is_array($v) ? $v : []]);
+        $manufacturerEvidence = collect($raw['manufacturer_evidence'] ?? [])->mapWithKeys(fn ($v, $k) => [$this->normalizeMac((string) $k) => is_array($v) ? $v : []]);
 
-        return DB::transaction(function () use ($scanResult, $rawDevices) {
+        return DB::transaction(function () use ($scanResult, $rawDevices, $macEvidence, $neighborEvidence, $manufacturerEvidence) {
             return $scanResult->detectedDevices
-                ->map(fn (DetectedDevice $device) => $this->ingestDetectedDevice($device, $rawDevices->get($this->normalizeMac($device->mac_address), [])))
+                ->map(function (DetectedDevice $device) use ($rawDevices, $macEvidence, $neighborEvidence, $manufacturerEvidence) {
+                    $mac = $this->normalizeMac($device->mac_address);
+                    $rawEvidence = $rawDevices->get($mac, []);
+                    if (! isset($rawEvidence['device_type'])) {
+                        $identity = app(DeviceIdentityService::class)->identify([
+                            'mac_address' => $device->mac_address,
+                            'vendor' => $device->vendor,
+                            'source_bridge' => $device->source_bridge,
+                            'source_dhcp' => $device->source_dhcp,
+                            'source_arp' => $device->source_arp,
+                            'bridge_interface' => $rawEvidence['bridge_interface'] ?? null,
+                            'is_gateway' => $rawEvidence['is_gateway'] ?? false,
+                            'dhcp_ip' => $device->dhcp_ip,
+                            'dhcp_hostname' => $device->dhcp_hostname,
+                            'arp_ip' => $device->arp_ip,
+                            'device_category' => $device->device_category,
+                        ], $macEvidence->get($mac, []), $neighborEvidence->get($mac, []), $manufacturerEvidence->get($mac, []));
+                        $rawEvidence = array_merge($rawEvidence, [
+                            'device_type' => $identity['device_type'],
+                            'network_role' => $identity['network_role'],
+                            'ownership_confidence' => $identity['ownership_confidence'],
+                            'identification_confidence' => $identity['identification_confidence'],
+                            'identity_signals' => $identity['signals'],
+                        ]);
+                    }
+                    return $this->ingestDetectedDevice($device, $rawEvidence);
+                })
                 ->values();
         });
     }
@@ -44,6 +74,13 @@ class DeviceObservationService
         $reasons = [
             'reasons' => $device->detection_reasons ?? [],
             'warnings' => $device->detection_warnings ?? [],
+            'identity' => [
+                'device_type' => $rawEvidence['device_type'] ?? null,
+                'network_role' => $rawEvidence['network_role'] ?? null,
+                'ownership_confidence' => $rawEvidence['ownership_confidence'] ?? null,
+                'identification_confidence' => $rawEvidence['identification_confidence'] ?? null,
+                'signals' => $rawEvidence['identity_signals'] ?? [],
+            ],
         ];
 
         $observation = DeviceObservation::firstOrNew([

@@ -46,9 +46,12 @@ class DeviceIdentityService
         $routerLikeHostname = preg_match('/router|gateway|mikrotik|rb\d|gw[-_.]/i', $hostname) === 1;
         $networkVendor = $this->isNetworkVendor($vendor) || $this->isNetworkManufacturer($manufacturer);
         $neighborNetwork = $neighbor['network_device'];
+        $osClue = $this->osClue($hostname);
+        $interfaceClue = $this->interfaceClue((string) ($device['bridge_interface'] ?? ''));
 
         if ($clientLike && ! $apLikeHostname && ! $routerLikeHostname && ! $neighborNetwork) {
             $signals[] = $hostname !== '' ? 'Hostname/vendor resembles an endpoint client.' : 'Vendor resembles an endpoint client.';
+            if ($osClue !== null) $signals[] = $osClue;
             return [
                 'device_type' => 'client_device',
                 'network_role' => 'endpoint_client',
@@ -82,6 +85,7 @@ class DeviceIdentityService
             if ($neighborNetwork) {
                 $signals[] = 'Neighbor discovery indicates network-device capabilities.';
             }
+            if ($interfaceClue !== null) $signals[] = $interfaceClue;
             $type = preg_match('/cpe|radio|nanostation|litebeam|powerbeam|airgrid|airmax|rocket|sector/i', $hostname) === 1 ? 'cpe_radio' : 'access_point_candidate';
             return [
                 'device_type' => $type,
@@ -199,6 +203,22 @@ class DeviceIdentityService
             $signals[] = 'Subscriber association evidence present; ownership not proven as ISP infrastructure.';
         }
         return $signals;
+    }
+
+    private function osClue(string $hostname): ?string
+    {
+        if (preg_match('/android|iphone|ipad|ios|galaxy|tecno|infinix|itel|redmi|huawei|oppo|vivo|xiaomi/i', $hostname) === 1) return 'Hostname suggests a mobile OS/device family.';
+        if (preg_match('/windows|win10|win11|macbook|imac|laptop|notebook|desktop|pc-/i', $hostname) === 1) return 'Hostname suggests a desktop/laptop OS.';
+        return null;
+    }
+
+    private function interfaceClue(string $bridgeInterface): ?string
+    {
+        $iface = strtolower(trim($bridgeInterface));
+        if ($iface === '') return null;
+        if (str_starts_with($iface, 'wlan') || str_starts_with($iface, 'wifi')) return 'Bridge interface suggests wireless attachment.';
+        if (str_starts_with($iface, 'ether') || str_starts_with($iface, 'sfp')) return 'Bridge interface suggests wired attachment.';
+        return null;
     }
 
     private function stringList(mixed $values): array
