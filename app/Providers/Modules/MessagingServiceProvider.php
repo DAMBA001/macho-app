@@ -3,11 +3,13 @@
 namespace App\Providers\Modules;
 
 use App\Contracts\Messenger;
+use App\Events\InvoiceIssued;
 use App\Events\PaymentConfirmed;
 use App\Events\SubscriberExpired;
 use App\Events\VoucherRedeemed;
 use App\Jobs\Messaging\SendExpiryReminders;
 use App\Listeners\Messaging\SendExpiredMessage;
+use App\Listeners\Messaging\SendInvoiceIssuedMessage;
 use App\Listeners\Messaging\SendPaymentReceivedMessage;
 use App\Listeners\Messaging\SendVoucherMessage;
 use App\Services\Messaging\AfricasTalkingGateway;
@@ -41,6 +43,7 @@ class MessagingServiceProvider extends ServiceProvider
         Event::listen(PaymentConfirmed::class, [SendPaymentReceivedMessage::class, 'notify']);
         Event::listen(VoucherRedeemed::class, [SendVoucherMessage::class, 'notify']);
         Event::listen(SubscriberExpired::class, [SendExpiredMessage::class, 'notify']);
+        Event::listen(InvoiceIssued::class, [SendInvoiceIssuedMessage::class, 'notify']);
 
         RateLimiter::for('messaging-callbacks', function (Request $request): array {
             $limit = max(1, (int) config('messaging.callbacks.rate_limit_per_minute', 300));
@@ -55,6 +58,10 @@ class MessagingServiceProvider extends ServiceProvider
         RateLimiter::for('messaging-test', fn (Request $request): Limit => Limit::perMinute(
             max(1, (int) config('messaging.test_sends_per_minute', 5))
         )->by('messaging-test:'.$request->user()?->getAttribute('account_id')));
+
+        RateLimiter::for('messaging-compose', fn (Request $request): Limit => Limit::perMinute(
+            max(1, (int) config('messaging.compose.sends_per_minute', 10))
+        )->by('messaging-compose:'.$request->user()?->getAttribute('account_id')));
 
         $handler = $this->app->make(ExceptionHandler::class);
 

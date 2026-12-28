@@ -6,11 +6,13 @@ use App\Contracts\Messenger;
 use App\Enums\DurationUnit;
 use App\Enums\MessageEvent;
 use App\Enums\SubscriberStatus;
+use App\Events\InvoiceIssued;
 use App\Events\PaymentConfirmed;
 use App\Events\SubscriberExpired;
 use App\Events\VoucherRedeemed;
 use App\Jobs\Messaging\SendExpiryReminders;
 use App\Models\Account;
+use App\Models\Invoice;
 use App\Models\MessageTemplate;
 use App\Models\Package;
 use App\Models\Payment;
@@ -61,7 +63,7 @@ class NotificationTest extends TestCase
 
     public function test_each_listener_is_registered_once(): void
     {
-        foreach ([PaymentConfirmed::class, VoucherRedeemed::class, SubscriberExpired::class] as $event) {
+        foreach ([PaymentConfirmed::class, VoucherRedeemed::class, SubscriberExpired::class, InvoiceIssued::class] as $event) {
             $listeners = collect(Event::getRawListeners()[$event] ?? [])
                 ->filter(fn ($listener) => str_contains(is_array($listener) ? (string) $listener[0] : (is_string($listener) ? $listener : ''), 'Listeners\\Messaging'));
 
@@ -126,6 +128,39 @@ class NotificationTest extends TestCase
 
         $this->assertCount(0, $this->messages($this->account));
         $this->assertCount(0, $this->messages($other));
+    }
+
+    public function test_an_issued_invoice_sends_one_message(): void
+    {
+        $this->account->update(['timezone' => 'Africa/Kampala']);
+        $subscriber = $this->subscriber($this->account);
+        $invoice = app(TenantContext::class)->runAs($this->account, fn () => Invoice::factory()->create([
+            'account_id' => $this->account->id,
+            'subscriber_id' => $subscriber->id,
+            'number' => 'INV-000042',
+            'total_minor' => 59000,
+            'due_at' => '2027-01-05 09:00:00',
+        ]));
+
+        $other = $this->account('Other');
+        $this->useTenant($other);
+        InvoiceIssued::dispatch($invoice);
+        InvoiceIssued::dispatch($invoice);
+
+        $message = $this->messages($this->account)->sole();
+        $this->assertSame('invoice_issued', $message->event);
+        $this->assertSame("invoice_issued:{$invoice->id}", $message->dedupe_key);
+        $this->assertStringContainsString('INV-000042', $message->body);
+        $this->assertStringContainsString('UGX 59,000', $message->body);
+        $this->assertStringContainsString('5 Jan 2027 12:00', $message->body);
+        $this->assertCount(0, $this->messages($other));
+    }
+
+    public function test_invoices_without_a_subscriber_are_ignored(): void
+    {
+        InvoiceIssued::dispatch(app(TenantContext::class)->runAs($this->account, fn () => Invoice::factory()->create(['account_id' => $this->account->id])));
+
+        $this->assertCount(0, $this->messages($this->account));
     }
 
     public function test_expiry_sends_one_message_per_expiry(): void

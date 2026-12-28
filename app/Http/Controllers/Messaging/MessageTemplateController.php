@@ -35,6 +35,9 @@ class MessageTemplateController extends Controller
             'amount' => $account->currency.' 50,000',
             'reference' => 'PAY-0001',
             'voucher_code' => 'ABCD1234',
+            'password' => '********',
+            'invoice_number' => 'INV-000001',
+            'due_at' => $this->templates->time(now()->addDays(3), $account),
         ];
 
         $items = [];

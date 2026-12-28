@@ -3,7 +3,9 @@
 namespace App\Models;
 
 use App\Enums\MessageChannel;
+use App\Enums\MessageEvent;
 use App\Enums\MessageStatus;
+use App\Enums\Permission;
 use App\Models\Concerns\BelongsToAccount;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -67,6 +69,16 @@ class Message extends Model
             null => 'Message',
             'manual' => str_starts_with((string) $this->dedupe_key, 'test:') ? 'Test' : 'Manual',
             default => config('messaging.templates.'.$this->event.'.label') ?? ucfirst(str_replace('_', ' ', $this->event)),
+        };
+    }
+
+    /** Why the body is withheld from this viewer, or null when it can be shown. */
+    public function hiddenReason(User $viewer): ?string
+    {
+        return match ($this->event) {
+            MessageEvent::Credentials->value => $viewer->can(Permission::SubscribersViewCredentials->value) ? null : 'credentials',
+            MessageEvent::VoucherIssued->value => $viewer->can(Permission::VouchersManage->value) ? null : 'voucher',
+            default => null,
         };
     }
 

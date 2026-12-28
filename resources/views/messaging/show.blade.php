@@ -23,8 +23,11 @@
 
             <x-ui.card title="Message">
                 <div class="mb-4">@include('messaging.partials.status')</div>
-                @if ($message->event === 'credentials' && ! $canViewCredentials)
+                @php $hidden = $message->hiddenReason(auth()->user()); @endphp
+                @if ($hidden === 'credentials')
                     <p class="text-sm text-slate-500">This message contains credentials you cannot view.</p>
+                @elseif ($hidden === 'voucher')
+                    <p class="text-sm text-slate-500">This message contains a voucher code you cannot view.</p>
                 @else
                     <p class="whitespace-pre-wrap break-words rounded-xl bg-slate-50 p-4 text-sm text-slate-900">{{ $message->body }}</p>
                 @endif
