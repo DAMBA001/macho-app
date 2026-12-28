@@ -4,6 +4,7 @@ namespace App\Services\Network;
 
 use App\Contracts\RouterClient;
 use App\Models\RouterConnection;
+use App\Services\Hotspot\PortalAddress;
 
 /**
  * Fixed PPPoE and Hotspot templates. PPPoE always takes the first half of
@@ -258,7 +259,51 @@ class RouterServiceTemplates
             'disabled' => false,
         ]);
 
-        return ['Hotspot on '.implode(', ', $ports).' using '.$network->cidr()];
+        $steps = ['Hotspot on '.implode(', ', $ports).' using '.$network->cidr()];
+
+        if (($host = $this->walledGarden($connection)) !== null) {
+            $steps[] = 'Captive portal '.$host.' allowed before login';
+        }
+
+        return $steps;
+    }
+
+    /** Let customers reach the captive portal before they log in. */
+    private function walledGarden(RouterConnection $connection): ?string
+    {
+        $portal = app(PortalAddress::class);
+        $host = $portal->host();
+
+        if ($host === null) {
+            return null;
+        }
+
+        $comment = RouterSetupScript::TAG.'-portal';
+
+        $this->upsert($connection, '/ip/hotspot/walled-garden', ['comment' => $comment], [
+            'server' => self::HOTSPOT,
+            'dst-host' => $host,
+            'action' => 'allow',
+            'disabled' => false,
+            'comment' => $comment,
+        ]);
+
+        // The HTTP walled garden does not cover HTTPS, so allow the address too.
+        $destination = filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) !== false
+            ? ['dst-address' => $host]
+            : ['dst-host' => $host];
+
+        $this->upsert($connection, '/ip/hotspot/walled-garden/ip', ['comment' => $comment], [
+            'server' => self::HOTSPOT,
+            ...$destination,
+            'protocol' => 'tcp',
+            'dst-port' => $portal->port(),
+            'action' => 'accept',
+            'disabled' => false,
+            'comment' => $comment,
+        ]);
+
+        return $host;
     }
 
     /**
