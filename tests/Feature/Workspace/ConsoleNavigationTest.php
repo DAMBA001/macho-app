@@ -16,6 +16,9 @@ class ConsoleNavigationTest extends TestCase
         'subscribers.index' => 'subscribers',
         'packages.index' => 'packages',
         'routers.index' => 'routers',
+        'sessions.index' => 'sessions',
+        'payments.index' => 'payments',
+        'messages.index' => 'messages',
     ];
 
     public function test_owner_sees_every_monitoring_link(): void
