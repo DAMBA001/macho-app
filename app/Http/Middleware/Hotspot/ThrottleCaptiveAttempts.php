@@ -43,7 +43,8 @@ class ThrottleCaptiveAttempts
             $phone = $this->input($request, 'phone');
             $add('phone', $this->phones->tryNormalize($phone, $country) ?? (preg_replace('/\D/', '', $phone) ?: null));
         } else {
-            $add('identifier', $identifier === '' ? null : mb_strtolower($identifier));
+            $normalized = mb_strtolower($identifier);
+            $add('identifier', $action === 'voucher' ? (string) preg_replace('/\s+/u', '', $normalized) : $normalized);
 
             if ($action === 'login' && $identifier !== '') {
                 $add('phone', $this->loginPhone($portal, $identifier) ?? $this->phones->tryNormalize($identifier, $country));
