@@ -20,6 +20,9 @@
                 <p class="mt-2 text-sm">Track customer payments and record cash or bank receipts.</p>
             </div>
             <div class="macho-page-actions">
+                @if (\Illuminate\Support\Facades\Route::has('exports.payments') && auth()->user()->can('payments.export'))
+                    <a href="{{ route('exports.payments', array_filter($filters, fn ($value) => filled($value))) }}" class="macho-dark-action">Export CSV</a>
+                @endif
                 @can('integrations.manage')
                     <a href="{{ route('payments.gateway.edit') }}" class="macho-dark-action">Gateway settings</a>
                 @endcan

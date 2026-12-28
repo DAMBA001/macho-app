@@ -20,6 +20,8 @@ Route::middleware(['auth', 'verified', EnsureActiveSubscription::class])->group(
     require __DIR__.'/modules/support.php';
     require __DIR__.'/modules/operations.php';
     require __DIR__.'/modules/reporting.php';
+    require __DIR__.'/modules/exchange.php';
+    require __DIR__.'/modules/imports.php';
     require __DIR__.'/modules/developer.php';
 });
 

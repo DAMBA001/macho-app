@@ -14,6 +14,8 @@
 
     <div class="py-8">
         <div class="max-w-7xl mx-auto space-y-6 sm:px-6 lg:px-8">
+            @includeIf('reporting.partials.dashboard')
+
             <x-ui.card title="Your modules" subtitle="The parts of this workspace your role can use.">
                 <div class="mb-4">
                     <x-ui.role-badge :role="$dashboardUser->role" />

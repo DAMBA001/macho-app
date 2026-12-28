@@ -13,9 +13,17 @@
                 <p class="mt-2 text-sm">Find PPPoE, Hotspot and binding customers and check their service.</p>
             </div>
 
-            @can('subscribers.create')
-                <a href="{{ route('subscribers.create') }}" class="macho-primary-action">Add subscriber</a>
-            @endcan
+            <div class="macho-page-actions">
+                @if (\Illuminate\Support\Facades\Route::has('imports.create') && auth()->user()->can('subscribers.import'))
+                    <a href="{{ route('imports.create') }}" class="macho-dark-action">Import</a>
+                @endif
+                @if (\Illuminate\Support\Facades\Route::has('exports.subscribers') && auth()->user()->can('subscribers.export'))
+                    <a href="{{ route('exports.subscribers', array_filter($filters, fn ($value) => filled($value))) }}" class="macho-dark-action">Export CSV</a>
+                @endif
+                @can('subscribers.create')
+                    <a href="{{ route('subscribers.create') }}" class="macho-primary-action">Add subscriber</a>
+                @endcan
+            </div>
         </div>
     </x-slot>
 

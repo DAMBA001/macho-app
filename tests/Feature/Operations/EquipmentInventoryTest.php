@@ -228,6 +228,7 @@ class EquipmentInventoryTest extends TestCase
         $this->actingAs($this->member('technician'))->get(route('equipment.index'))->assertSee('data-access-points-link', false);
         $this->get(route('equipment.show', $ap))->assertSee('data-access-points-link', false);
         $this->assertSame(route('access-points.index'), $this->get(route('equipment.index'))->viewData('accessPointsUrl'));
+        $this->get(route('access-points.index'))->assertOk();
 
         $this->actingAs($this->member('finance'))->get(route('equipment.index'))->assertOk()->assertDontSee('data-access-points-link', false);
         $this->get(route('equipment.show', $ap))->assertOk()->assertDontSee('data-access-points-link', false);

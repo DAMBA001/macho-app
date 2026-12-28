@@ -4,8 +4,10 @@ use App\Providers\AccountSecurityServiceProvider;
 use App\Providers\AppServiceProvider;
 use App\Providers\BillingServiceProvider;
 use App\Providers\Modules\DeveloperServiceProvider;
+use App\Providers\Modules\ExchangeServiceProvider;
 use App\Providers\Modules\FoundationServiceProvider;
 use App\Providers\Modules\HotspotServiceProvider;
+use App\Providers\Modules\ImportsServiceProvider;
 use App\Providers\Modules\InvoicingServiceProvider;
 use App\Providers\Modules\MessagingServiceProvider;
 use App\Providers\Modules\NetworkServiceProvider;
@@ -44,6 +46,8 @@ return [
     SupportServiceProvider::class,
     OperationsServiceProvider::class,
     ReportingServiceProvider::class,
+    ExchangeServiceProvider::class,
+    ImportsServiceProvider::class,
     DeveloperServiceProvider::class,
     MonitoringServiceProvider::class,
 ];

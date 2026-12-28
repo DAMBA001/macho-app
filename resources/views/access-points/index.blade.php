@@ -1,4 +1,9 @@
 <x-app-layout>
+    @php
+        $canManageOperationalData = app(\App\Services\RolePermissionService::class)
+            ->canManageOperationalData(auth()->user());
+    @endphp
+
     <x-slot name="header">
         <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
@@ -69,12 +74,12 @@
                     @if ($accessPoints->count() === 0)
                         @if ($canManageOperationalData)
                         <x-ui.empty-state
-                            title="No confirmed APs yet"
+                            label="Access points" title="No confirmed APs yet"
                             message="Run Scan for APs, review confidence and field details, then confirm physical APs into inventory."
                             action="Open Guided Setup"
                             :href="route('setup.index')" />
                         @else
-                            <x-ui.empty-state title="No confirmed APs yet" message="An owner or admin can run a scan and confirm field-verified APs into inventory." />
+                            <x-ui.empty-state label="Access points" title="No confirmed APs yet" message="An owner or admin can run a scan and confirm field-verified APs into inventory." />
                         @endif
                     @else
                         <div class="macho-table overflow-x-auto">

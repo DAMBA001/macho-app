@@ -64,6 +64,7 @@ class ConsoleNavigation
     public function modules(User $user): array
     {
         $entries = [
+            ['Analytics', 'analytics.index', Permission::ReportsView, 'report', 'isp', 'Review revenue and subscriber trends.'],
             ['Subscribers', 'subscribers.index', Permission::SubscribersView, 'subscribers', 'isp', 'Find and manage customer connections.'],
             ['Packages', 'packages.index', Permission::PackagesView, 'packages', 'isp', 'Review the internet packages you sell.'],
             ['Routers', 'routers.index', Permission::RoutersView, 'router', 'isp', 'See your routers and their connection status.'],
@@ -77,9 +78,12 @@ class ConsoleNavigation
             ['Leads', 'leads.index', Permission::LeadsView, 'team', 'isp', 'Track prospective customers.'],
             ['Expenses', 'expenses.index', Permission::ExpensesView, 'report', 'isp', 'Record and review business expenses.'],
             ['Equipment', 'equipment.index', Permission::EquipmentView, 'router', 'isp', 'Manage equipment stock and assignments.'],
+            ['Exports', 'exports.index', Permission::ReportsView, 'report', 'isp', 'Download subscribers, payments and sessions as CSV.'],
             ['Team', 'team.index', Permission::StaffView, 'team', 'workspace', 'See the staff in this workspace.'],
             ['Workspace settings', 'workspace.settings', Permission::WorkspaceManage, 'settings', 'workspace', 'Manage branding, support contacts and regional settings.'],
             ['Customer portal', 'portal-settings.index', Permission::WorkspaceManage, 'settings', 'workspace', 'Set up the portal subscribers sign in to.'],
+            ['Audit log', 'audit.index', Permission::AuditView, 'activity', 'workspace', 'See who changed what in this workspace.'],
+            ['API and webhooks', 'developer.index', Permission::DeveloperManage, 'settings', 'workspace', 'Manage API tokens and webhooks.'],
             ['Billing', 'billing.index', Permission::PlatformBillingManage, 'billing', 'workspace', 'Manage your MACHO APP subscription.'],
         ];
 

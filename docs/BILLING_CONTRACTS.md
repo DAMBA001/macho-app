@@ -50,7 +50,7 @@ Unknown roles and inactive users have no permissions. `RolePermissionService` ap
 | `Messenger`, `MessageGateway` | Messaging (implemented) |
 | `InvoiceService` | Invoicing (implemented) |
 | `VoucherService` | Vouchers (implemented) |
-| `TicketService` | Support |
+| `TicketService` | Support (implemented) |
 
 Bind implementations in `app/Providers/Modules/<Module>ServiceProvider.php`. Register gateway adapters from the owning module's service provider by merging into `billing.payment_gateways` or `billing.message_gateways`. Until an owner lands its implementation, other modules should mock the contract in tests.
 
@@ -113,7 +113,7 @@ Use the names in `config('billing.queues')`: `payments`, `network`, `messaging` 
 
 - Foundation: `staff_invitations`, `audit_logs`, plus new columns on `accounts`, `users` and `mikrotik_devices`
 - Customers: `packages`, `package_routers`, `subscribers`, `subscriber_notes`, `service_extensions`
-- Network: `router_connections`, `router_operations`, `router_backups`, `network_sessions`, `access_attempts`, `subscriber_expirations`
+- Network: `router_connections`, `router_operations`, `router_backups`, `network_sessions`, `access_attempts`, `subscriber_expirations`, `router_status_events`
 - Billing: `integrations`, `invoices`, `invoice_items`, `payments`, `payment_events`, `ledger_entries`, `number_sequences`
 - Sales and messaging: `voucher_batches`, `vouchers`, `message_templates`, `messages`
 - Operations: `tickets`, `ticket_comments`, `leads`, `expenses`, `equipment`

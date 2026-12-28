@@ -55,7 +55,7 @@ class WorkspaceSettings
     public function currencyLocked(Account $account): bool
     {
         // Archived packages and other billing records still hold amounts in this currency.
-        foreach (['packages', 'payments', 'invoices', 'ledger_entries', 'expenses'] as $table) {
+        foreach (['packages', 'payments', 'invoices', 'ledger_entries', 'expenses', 'equipment'] as $table) {
             if (DB::table($table)->where('account_id', $account->id)->exists()) {
                 return true;
             }

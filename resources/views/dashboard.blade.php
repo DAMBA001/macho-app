@@ -31,6 +31,8 @@
                 <x-ui.alert-banner tone="warning">Your trial ends {{ $planSummary['expires_at']->diffForHumans() }}.@if ($canManageBilling) <a href="{{ route('billing.index') }}" class="font-bold underline">Review plans</a>@endif</x-ui.alert-banner>
             @endif
 
+            @includeIf('reporting.partials.dashboard')
+
             <section class="macho-card-dark macho-grid-depth macho-purple-wash macho-tilt">
                 <div class="relative p-6 sm:p-8">
                     <div class="grid gap-7 lg:grid-cols-[1.4fr_.8fr] lg:items-center">

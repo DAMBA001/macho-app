@@ -35,6 +35,14 @@
         </button>
     </div>
 
+    @if (\Illuminate\Support\Facades\Route::has('search.index') && $user->account_id !== null)
+        <form method="GET" action="{{ route('search.index') }}" role="search" class="shrink-0 px-3 pt-3">
+            <label for="console-search" class="sr-only">Search</label>
+            <input id="console-search" name="q" type="search" maxlength="100" placeholder="Search" value="{{ request()->routeIs('search.*') && is_string(request('q')) ? request('q') : '' }}"
+                   class="block w-full rounded-lg border-white/10 bg-white/10 text-sm text-white placeholder:text-slate-400 focus:border-cyan-400 focus:ring-cyan-400">
+        </form>
+    @endif
+
     <nav aria-label="Main navigation" x-ref="nav" class="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-3 py-3">
         @foreach ($navigation as $group)
             <div>

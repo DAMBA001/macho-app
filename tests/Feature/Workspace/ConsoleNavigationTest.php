@@ -27,6 +27,10 @@ class ConsoleNavigationTest extends TestCase
         'expenses.index' => 'expenses',
         'equipment.index' => 'equipment',
         'portal-settings.index' => 'customer-portal',
+        'analytics.index' => 'analytics',
+        'exports.index' => 'exports',
+        'audit.index' => 'audit',
+        'developer.index' => 'developer',
     ];
 
     public function test_owner_sees_every_monitoring_link(): void
