@@ -5,7 +5,7 @@
         'Account number' => $subscriber->account_number,
         'Username' => $subscriber->username,
         'Type' => $typeLabel,
-        'Package' => $subscriber->assignedPackage ? $subscriber->assignedPackage->name.($subscriber->assignedPackage->trashed() ? ' (archived)' : '') : null,
+        'Package' => $subscriber->package ? $subscriber->package->name.($subscriber->package->trashed() ? ' (archived)' : '') : null,
         'Router' => $subscriber->router?->name,
         'Site' => $subscriber->site?->name,
         'Phone' => $subscriber->phone,

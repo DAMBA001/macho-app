@@ -75,13 +75,8 @@ class Subscriber extends Model
         ];
     }
 
+    /** Includes archived packages, which existing subscribers keep. */
     public function package(): BelongsTo
-    {
-        return $this->belongsTo(Package::class, 'package_id');
-    }
-
-    /** The assigned package, including one that has since been archived. */
-    public function assignedPackage(): BelongsTo
     {
         return $this->belongsTo(Package::class, 'package_id')->withTrashed();
     }

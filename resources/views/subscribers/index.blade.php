@@ -112,7 +112,7 @@
                                         </td>
                                         <td class="whitespace-nowrap"><span class="font-mono text-xs">{{ $subscriber->account_number }}</span></td>
                                         <td class="whitespace-nowrap">{{ $typeLabel($subscriber->type) }}</td>
-                                        <td>{{ $subscriber->assignedPackage?->name ?? '—' }}</td>
+                                        <td>{{ $subscriber->package?->name ?? '—' }}</td>
                                         <td>{{ $subscriber->router?->name ?? '—' }}</td>
                                         <td class="whitespace-nowrap">@include('subscribers.partials.status')</td>
                                         <td class="whitespace-nowrap">{{ $subscriber->expires_at?->setTimezone($timezone)->format('j M Y, H:i') ?? 'No expiry' }}</td>

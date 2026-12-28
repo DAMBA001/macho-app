@@ -43,7 +43,7 @@ class SubscriberController extends Controller
             'mikrotik_device_id' => ['nullable', 'integer', $this->owned('mikrotik_devices', $account)],
         ]);
 
-        $query = Subscriber::query()->with(['assignedPackage', 'router']);
+        $query = Subscriber::query()->with(['package', 'router']);
 
         foreach (['type', 'status', 'package_id', 'mikrotik_device_id'] as $field) {
             if (filled($filters[$field] ?? null)) {
@@ -96,14 +96,14 @@ class SubscriberController extends Controller
 
     public function show(Request $request, Subscriber $subscriber): View
     {
-        $subscriber->load(['assignedPackage', 'router', 'site']);
+        $subscriber->load(['package', 'router', 'site']);
 
         $canViewCredentials = $request->user()->can(Permission::SubscribersViewCredentials->value);
 
         return view('subscribers.show', [
             'subscriber' => $subscriber,
             'extensions' => $subscriber->extensions()
-                ->with(['user', 'assignedPackage'])
+                ->with(['user', 'package'])
                 ->latest('created_at')
                 ->latest('id')
                 ->limit((int) config('subscribers.recent_extensions'))
@@ -183,7 +183,7 @@ class SubscriberController extends Controller
             ->filter(fn (Package $package) => collect($types)->contains(fn (SubscriberType $type) => $package->supports($type)))
             ->values();
 
-        $current = $subscriber?->assignedPackage;
+        $current = $subscriber?->package;
 
         if ($current !== null && ! $packages->contains('id', $current->id)) {
             $packages->prepend($current->load('routers'));

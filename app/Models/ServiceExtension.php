@@ -41,12 +41,8 @@ class ServiceExtension extends Model
         return $this->belongsTo(Subscriber::class, 'subscriber_id');
     }
 
+    /** Includes archived packages, which existing subscribers keep. */
     public function package(): BelongsTo
-    {
-        return $this->belongsTo(Package::class, 'package_id');
-    }
-
-    public function assignedPackage(): BelongsTo
     {
         return $this->belongsTo(Package::class, 'package_id')->withTrashed();
     }

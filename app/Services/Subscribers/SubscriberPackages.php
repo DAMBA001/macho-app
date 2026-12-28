@@ -18,7 +18,7 @@ class SubscriberPackages
             ->whereIn('status', [PackageStatus::Live->value, PackageStatus::Hidden->value])
             ->with('routers')
             ->orderBy('sort_order')
-            ->orderBy('name')
+            ->orderBy('id')
             ->get();
     }
 
