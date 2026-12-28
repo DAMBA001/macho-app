@@ -66,7 +66,8 @@ class SharedSchemaTest extends TestCase
 
     public function test_migrations_roll_back_and_rerun(): void
     {
-        $this->artisan('migrate:rollback', ['--step' => 6])->assertSuccessful();
+        $steps = DB::table('migrations')->where('migration', '>=', '2026_12_28_000001')->count();
+        $this->artisan('migrate:rollback', ['--step' => $steps])->assertSuccessful();
         $this->assertFalse(Schema::hasTable('subscribers'));
         $this->artisan('migrate')->assertSuccessful();
         $this->assertTrue(Schema::hasTable('subscribers'));

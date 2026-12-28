@@ -56,6 +56,8 @@
                     </table>
                 </div>
             </div>
+
+            <x-ui.pagination :items="$accessPoints" />
         </div>
     </div>
 </x-app-layout>

@@ -27,6 +27,9 @@
         <div class="max-w-7xl mx-auto space-y-6">
             @if (session('success'))<x-ui.alert-banner>{{ session('success') }}</x-ui.alert-banner>@endif
             @if (session('error'))<x-ui.alert-banner tone="danger">{{ session('error') }}</x-ui.alert-banner>@endif
+            @if (($planSummary['subscription_status'] ?? null) === 'trial' && ($planSummary['expires_at'] ?? null))
+                <x-ui.alert-banner tone="warning">Your trial ends {{ $planSummary['expires_at']->diffForHumans() }}.@if ($canManageBilling) <a href="{{ route('billing.index') }}" class="font-bold underline">Review plans</a>@endif</x-ui.alert-banner>
+            @endif
 
             <section class="macho-card-dark macho-grid-depth macho-purple-wash macho-tilt">
                 <div class="relative p-6 sm:p-8">
@@ -118,7 +121,7 @@
                         <p class="mt-3 text-xs leading-5 text-slate-500">{{ $planSummary['upgrade_recommendation'] ?? 'Open billing to review plan capacity before adding more network assets.' }}</p>
                     </div>
                     @foreach (['sites' => 'Sites', 'mikrotiks' => 'MikroTiks', 'aps' => 'Confirmed APs'] as $key => $label)
-                        <div class="{{ $loop->first ? '' : 'mt-5' }}"><div class="flex justify-between gap-4 text-sm"><span class="font-bold text-slate-800">{{ $label }}</span><span class="text-slate-500">{{ $planSummary[$key]['used'] ?? 0 }} / {{ $planSummary[$key]['max'] ?? 'Unlimited' }}</span></div><x-ui.progress-bar class="mt-2" :value="$planSummary[$key]['percentage'] ?? 0" />@if ($planSummary[$key]['warning'] ?? null)<p class="mt-2 text-xs font-bold text-amber-700">{{ $planSummary[$key]['warning'] }}</p>@endif</div>
+                        <div class="{{ $loop->first ? '' : 'mt-5' }}"><div class="flex justify-between gap-4 text-sm"><span class="font-bold text-slate-800">{{ $label }}</span><span class="text-slate-500">{{ $planSummary[$key]['used'] ?? 0 }} / {{ $planSummary[$key]['max'] ?? 0 }}</span></div><x-ui.progress-bar class="mt-2" :value="$planSummary[$key]['percentage'] ?? 0" />@if ($planSummary[$key]['warning'] ?? null)<p class="mt-2 text-xs font-bold text-amber-700">{{ $planSummary[$key]['warning'] }}</p>@endif</div>
                     @endforeach
                     @if ($canManageBilling)<a href="{{ route('billing.index') }}" class="macho-primary-action mt-6 w-full">Open billing</a>@endif
                 </x-ui.card>

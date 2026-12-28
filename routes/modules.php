@@ -1,8 +1,9 @@
 <?php
 
+use App\Http\Middleware\EnsureActiveSubscription;
 use Illuminate\Support\Facades\Route;
 
-Route::middleware(['auth', 'verified'])->group(function () {
+Route::middleware(['auth', 'verified', EnsureActiveSubscription::class])->group(function () {
     require __DIR__.'/modules/foundation.php';
     require __DIR__.'/modules/workspace.php';
     require __DIR__.'/modules/subscribers.php';

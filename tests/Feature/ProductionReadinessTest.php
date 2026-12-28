@@ -18,14 +18,13 @@ class ProductionReadinessTest extends TestCase
             ->assertJson([
                 'status' => 'ok',
                 'app' => config('app.name'),
-                'environment' => app()->environment(),
             ])
             ->assertJsonStructure([
                 'status',
                 'app',
-                'environment',
                 'timestamp',
-            ]);
+            ])
+            ->assertJsonMissingPath('environment');
     }
 
     public function test_macho_check_command_runs_without_exposing_secrets(): void

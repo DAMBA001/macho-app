@@ -105,7 +105,7 @@ class ScannerReadinessTest extends TestCase
     {
         [$owner] = $this->createAccountWithUser('owner');
 
-        $this->actingAs($owner)
+        $this->actingAs($owner->forceFill(['is_platform_admin' => true]))
             ->get(route('scanner-readiness.index'))
             ->assertOk()
             ->assertSee('Step 1:')

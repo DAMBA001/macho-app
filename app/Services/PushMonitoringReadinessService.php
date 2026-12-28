@@ -16,8 +16,6 @@ class PushMonitoringReadinessService
 
     public function evaluate(MikrotikDevice $device): array
     {
-        $device->loadMissing('pushSnapshots');
-
         $endpointUrl = $this->scripts->endpointUrl($device);
         $endpoint = $this->classifyEndpoint($endpointUrl);
         $recentSnapshots = $device->pushSnapshots()
@@ -59,6 +57,34 @@ class PushMonitoringReadinessService
             'last_push_source_ip' => $device->last_push_ip,
             'open_push_fault_count' => $openPushFaults,
         ];
+    }
+
+    /** Removes hosting and server-configuration details before customers see them. */
+    public function forCustomer(array $readiness): array
+    {
+        $checks = collect($readiness['checks'])
+            ->reject(fn (array $check) => $check['key'] === 'production_ops')
+            ->map(function (array $check) {
+                if ($check['key'] === 'endpoint_reachability' && $check['status'] !== 'pass') {
+                    $check['message'] = 'This endpoint is not reachable from a field MikroTik.';
+                    $check['recommendation'] = 'Contact support about the push monitoring endpoint.';
+                }
+
+                if ($check['key'] === 'https' && $check['status'] !== 'pass') {
+                    $check['message'] = 'This endpoint does not use HTTPS.';
+                    $check['recommendation'] = 'Contact support before using push monitoring in the field.';
+                }
+
+                return $check;
+            })
+            ->values()
+            ->all();
+
+        return array_merge($readiness, [
+            'checks' => $checks,
+            'recommendations' => $this->recommendations($checks),
+            'next_action' => $this->nextAction($checks),
+        ]);
     }
 
     public function classifyEndpoint(string $url): array

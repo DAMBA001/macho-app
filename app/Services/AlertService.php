@@ -4,10 +4,13 @@ namespace App\Services;
 
 use App\Models\Account;
 use App\Models\Event;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 
 class AlertService
 {
+    public function __construct(private readonly PlanLimitService $plans) {}
+
     public function createAlert(
         int $accountId,
         int $siteId,
@@ -25,7 +28,7 @@ class AlertService
             'mikrotik_device_id' => $mikrotikDeviceId,
             'event_type' => $eventType,
             'severity' => $severity,
-            'is_alert' => true,
+            'is_alert' => $this->plans->allowsForAccountId($accountId, 'alerts'),
             'read_at' => null,
             'title' => $title,
             'message' => $message,
@@ -36,7 +39,7 @@ class AlertService
 
     public function createFromEvent(Event $event): Event
     {
-        if ($event->is_alert) {
+        if ($event->is_alert || ! $this->plans->allowsForAccountId((int) $event->account_id, 'alerts')) {
             return $event;
         }
 
@@ -64,6 +67,30 @@ class AlertService
             ->latest()
             ->limit($limit)
             ->get();
+    }
+
+    public function paginatedAlerts(Account $account, int $perPage = 25): LengthAwarePaginator
+    {
+        return Event::forAccount($account->id)
+            ->alerts()
+            ->with(['site', 'mikrotikDevice'])
+            ->latest()
+            ->latest('id')
+            ->paginate($perPage);
+    }
+
+    public function stats(Account $account): array
+    {
+        $base = fn () => Event::forAccount($account->id)->alerts();
+        $unread = fn (string $severity) => $base()->where('severity', $severity)->unread()->latest()->latest('id')->limit(3)->with('site')->get();
+
+        return [
+            'critical' => $base()->where('severity', 'critical')->count(),
+            'warning' => $base()->where('severity', 'warning')->count(),
+            'handled' => $base()->where(fn ($query) => $query->where('severity', 'info')->orWhereNotNull('read_at'))->count(),
+            'critical_unread' => $unread('critical'),
+            'warning_unread' => $unread('warning'),
+        ];
     }
 
     public function recentHighAlerts(Account $account, int $limit = 5): Collection

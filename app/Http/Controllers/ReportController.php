@@ -6,9 +6,9 @@ use App\Models\AccessPoint;
 use App\Models\Chain;
 use App\Models\Event;
 use App\Models\FaultDetection;
-use App\Models\MikrotikDevice;
 use App\Models\ScanResult;
 use App\Models\Site;
+use App\Support\CsvCell;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Illuminate\View\View;
@@ -23,21 +23,21 @@ class ReportController extends Controller
     public function accessPoints(Request $request): View
     {
         return view('reports.access-points', [
-            'accessPoints' => $this->accessPointQuery($request)->get(),
+            'accessPoints' => $this->accessPointQuery($request)->paginate(config('monitoring.per_page')),
         ]);
     }
 
     public function scans(Request $request): View
     {
         return view('reports.scans', [
-            'scanResults' => $this->scanQuery($request)->get(),
+            'scanResults' => $this->scanQuery($request)->paginate(config('monitoring.per_page')),
         ]);
     }
 
     public function faults(Request $request): View
     {
         return view('reports.faults', [
-            'faultDetections' => $this->faultQuery($request)->get(),
+            'faultDetections' => $this->faultQuery($request)->paginate(config('monitoring.per_page')),
         ]);
     }
 
@@ -52,20 +52,25 @@ class ReportController extends Controller
                 'chains',
             ])
             ->orderBy('name')
-            ->get();
+            ->orderBy('id')
+            ->paginate(config('monitoring.per_page'));
+        $siteIds = $sites->pluck('id');
 
         $latestScans = ScanResult::where('account_id', $accountId)
+            ->whereIn('site_id', $siteIds)
             ->selectRaw('site_id, max(started_at) as latest_scan_at')
             ->groupBy('site_id')
             ->pluck('latest_scan_at', 'site_id');
 
         $openFaultCounts = FaultDetection::where('account_id', $accountId)
+            ->whereIn('site_id', $siteIds)
             ->where('status', 'open')
             ->selectRaw('site_id, count(*) as faults_count')
             ->groupBy('site_id')
             ->pluck('faults_count', 'site_id');
 
         $unreadAlertCounts = Event::where('account_id', $accountId)
+            ->whereIn('site_id', $siteIds)
             ->where('is_alert', true)
             ->whereNull('read_at')
             ->selectRaw('site_id, count(*) as alerts_count')
@@ -91,7 +96,8 @@ class ReportController extends Controller
             ])
             ->orderBy('site_id')
             ->orderBy('sort_order')
-            ->get();
+            ->orderBy('id')
+            ->paginate(config('monitoring.per_page'));
 
         return view('reports.chain-maps', [
             'chains' => $chains,
@@ -110,7 +116,7 @@ class ReportController extends Controller
             'Location',
             'First seen',
             'Last seen',
-        ], $this->accessPointQuery($request)->get()->map(fn (AccessPoint $accessPoint) => [
+        ], $this->accessPointQuery($request)->lazy(500)->map(fn (AccessPoint $accessPoint) => [
             $accessPoint->name,
             $accessPoint->mac_address,
             $accessPoint->vendor,
@@ -136,7 +142,7 @@ class ReportController extends Controller
             'Faults',
             'Started',
             'Finished',
-        ], $this->scanQuery($request)->get()->map(fn (ScanResult $scanResult) => [
+        ], $this->scanQuery($request)->lazy(500)->map(fn (ScanResult $scanResult) => [
             $scanResult->id,
             $scanResult->site?->name,
             $scanResult->mikrotikDevice?->name,
@@ -162,7 +168,7 @@ class ReportController extends Controller
             'Affected AP count',
             'Suggested action',
             'Created',
-        ], $this->faultQuery($request)->get()->map(fn (FaultDetection $faultDetection) => [
+        ], $this->faultQuery($request)->lazy(500)->map(fn (FaultDetection $faultDetection) => [
             $faultDetection->site?->name,
             $faultDetection->chain?->name,
             $faultDetection->severity,
@@ -180,7 +186,8 @@ class ReportController extends Controller
         return AccessPoint::where('account_id', $request->user()->account_id)
             ->where('confirmed', true)
             ->with(['site', 'mikrotikDevice'])
-            ->orderBy('name');
+            ->orderBy('name')
+            ->orderBy('id');
     }
 
     private function scanQuery(Request $request)
@@ -190,26 +197,28 @@ class ReportController extends Controller
             ->withCount([
                 'detectedDevices',
                 'detectedDevices as likely_aps_count' => fn ($query) => $query->where('device_category', 'likely_ap'),
-                'faultDetections',
+                'faultDetections' => fn ($query) => $query->where('fault_type', '!=', 'healthy'),
             ])
-            ->latest();
+            ->latest()
+            ->latest('id');
     }
 
     private function faultQuery(Request $request)
     {
         return FaultDetection::where('account_id', $request->user()->account_id)
             ->with(['site', 'chain', 'lastWorkingAp', 'firstMissingAp'])
-            ->latest();
+            ->latest()
+            ->latest('id');
     }
 
     private function csv(string $filename, array $headers, $rows): StreamedResponse
     {
         return response()->streamDownload(function () use ($headers, $rows): void {
             $handle = fopen('php://output', 'w');
-            fputcsv($handle, $headers);
+            fputcsv($handle, CsvCell::row($headers), escape: '');
 
             foreach ($rows as $row) {
-                fputcsv($handle, $row);
+                fputcsv($handle, CsvCell::row($row), escape: '');
             }
 
             fclose($handle);

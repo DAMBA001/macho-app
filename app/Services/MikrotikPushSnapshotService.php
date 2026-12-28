@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\DeviceObservation;
 use App\Models\MikrotikDevice;
 use App\Models\MikrotikPushSnapshot;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -18,6 +19,12 @@ class MikrotikPushSnapshotService
 
     public function ingest(MikrotikDevice $device, array $payload, ?string $sourceIp = null): MikrotikPushSnapshot
     {
+        if (! app(PlanLimitService::class)->allowsForAccountId((int) $device->account_id, 'continuous_monitoring')) {
+            throw new HttpResponseException(response()->json([
+                'message' => 'Push monitoring is not included in this account plan.',
+            ], 403));
+        }
+
         return DB::transaction(function () use ($device, $payload, $sourceIp) {
             $receivedAt = now();
 
@@ -55,6 +62,16 @@ class MikrotikPushSnapshotService
                 'last_seen_at' => $receivedAt,
                 'status' => 'online',
             ]);
+
+            if ($touched->isNotEmpty()) {
+                app(AccessPointStatusService::class)->apply(
+                    (int) $device->account_id,
+                    (int) $device->site_id,
+                    (int) $device->id,
+                    $touched->pluck('mac_address'),
+                    $receivedAt,
+                );
+            }
 
             app(NetworkFaultIntelligenceService::class)->analyzePushSnapshot($snapshot);
 
@@ -159,6 +176,7 @@ class MikrotikPushSnapshotService
                 'warnings' => ['Push snapshot observations are read-only evidence and require field verification.'],
             ],
             'last_seen_at' => $observedAt,
+            'missed_count' => 0,
             'source' => 'push_snapshot',
         ]);
 

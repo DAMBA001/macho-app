@@ -4,6 +4,7 @@ use App\Providers\AccountSecurityServiceProvider;
 use App\Providers\AppServiceProvider;
 use App\Providers\BillingServiceProvider;
 use App\Providers\Modules\DeveloperServiceProvider;
+use App\Providers\MonitoringServiceProvider;
 use App\Providers\Modules\FoundationServiceProvider;
 use App\Providers\Modules\HotspotServiceProvider;
 use App\Providers\Modules\InvoicingServiceProvider;
@@ -32,4 +33,5 @@ return [
     OperationsServiceProvider::class,
     ReportingServiceProvider::class,
     DeveloperServiceProvider::class,
+    MonitoringServiceProvider::class,
 ];

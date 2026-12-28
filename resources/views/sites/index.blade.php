@@ -101,6 +101,11 @@
                                                        class="macho-inline-link">
                                                         Add MikroTik
                                                     </a>
+
+                                                    <a href="{{ route('sites.edit', $site) }}"
+                                                       class="macho-inline-link">
+                                                        Edit
+                                                    </a>
                                                 @endif
                                             </div>
                                         </td>
@@ -112,6 +117,8 @@
                     @endif
                 </div>
             </div>
+
+            <x-ui.pagination :items="$sites" />
 
             <div class="mt-6">
                 <a href="{{ route('dashboard') }}"

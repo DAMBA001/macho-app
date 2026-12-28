@@ -40,6 +40,8 @@
                     @endforeach
                 </div>
             @endif
+
+            <x-ui.pagination :items="$chains" />
         </div>
     </div>
 </x-app-layout>

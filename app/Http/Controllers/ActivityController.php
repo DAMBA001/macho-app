@@ -13,8 +13,8 @@ class ActivityController extends Controller
         $events = Event::where('account_id', $request->user()->account_id)
             ->with(['site', 'mikrotikDevice'])
             ->latest()
-            ->limit(100)
-            ->get();
+            ->latest('id')
+            ->paginate(config('monitoring.per_page'));
 
         return view('activity.index', [
             'events' => $events,

@@ -57,6 +57,8 @@
                     </table>
                 </div>
             </div>
+
+            <x-ui.pagination :items="$scanResults" />
         </div>
     </div>
 </x-app-layout>

@@ -18,6 +18,8 @@ use App\Http\Controllers\ScanResultController;
 use App\Http\Controllers\SiteController;
 use App\Http\Controllers\SetupController;
 use App\Http\Controllers\TeamController;
+use App\Http\Middleware\EnsureActiveSubscription;
+use App\Http\Middleware\EnsurePlanFeature;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
@@ -47,12 +49,11 @@ Route::get('/health', function () {
         'ok' => true,
         'status' => 'ok',
         'app' => config('app.name'),
-        'environment' => app()->environment(),
         'timestamp' => now()->toISOString(),
     ]);
 })->name('health');
 
-Route::middleware(['auth', 'verified'])->group(function () {
+Route::middleware(['auth', 'verified', EnsureActiveSubscription::class])->group(function () {
     Route::get('/dashboard', [DashboardController::class, 'index'])
         ->name('dashboard');
 
@@ -66,15 +67,19 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('activity.index');
 
     Route::get('/alerts', [AlertController::class, 'index'])
+        ->middleware(EnsurePlanFeature::class.':alerts')
         ->name('alerts.index');
 
     Route::view('/notification-settings', 'notification-settings.index')
+        ->middleware(EnsurePlanFeature::class.':alerts')
         ->name('notification-settings.index');
 
     Route::post('/alerts/{alert}/read', [AlertController::class, 'markRead'])
+        ->middleware(EnsurePlanFeature::class.':alerts')
         ->name('alerts.read');
 
     Route::post('/alerts/read-all', [AlertController::class, 'markAllRead'])
+        ->middleware(EnsurePlanFeature::class.':alerts')
         ->name('alerts.read-all');
 
     Route::get('/billing', [BillingController::class, 'index'])
@@ -93,30 +98,39 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('team.destroy');
 
     Route::get('/reports', [ReportController::class, 'index'])
+        ->middleware(EnsurePlanFeature::class.':reports')
         ->name('reports.index');
 
     Route::get('/reports/access-points', [ReportController::class, 'accessPoints'])
+        ->middleware(EnsurePlanFeature::class.':reports')
         ->name('reports.access-points');
 
     Route::get('/reports/access-points.csv', [ReportController::class, 'accessPointsCsv'])
+        ->middleware(EnsurePlanFeature::class.':reports')
         ->name('reports.access-points.csv');
 
     Route::get('/reports/scans', [ReportController::class, 'scans'])
+        ->middleware(EnsurePlanFeature::class.':reports')
         ->name('reports.scans');
 
     Route::get('/reports/scans.csv', [ReportController::class, 'scansCsv'])
+        ->middleware(EnsurePlanFeature::class.':reports')
         ->name('reports.scans.csv');
 
     Route::get('/reports/faults', [ReportController::class, 'faults'])
+        ->middleware(EnsurePlanFeature::class.':reports')
         ->name('reports.faults');
 
     Route::get('/reports/faults.csv', [ReportController::class, 'faultsCsv'])
+        ->middleware(EnsurePlanFeature::class.':reports')
         ->name('reports.faults.csv');
 
     Route::get('/reports/site-health', [ReportController::class, 'siteHealth'])
+        ->middleware(EnsurePlanFeature::class.':reports')
         ->name('reports.site-health');
 
     Route::get('/reports/chain-maps', [ReportController::class, 'chainMaps'])
+        ->middleware(EnsurePlanFeature::class.':reports')
         ->name('reports.chain-maps');
 
     Route::get('/scanner-readiness', [ScannerReadinessController::class, 'index'])
@@ -133,6 +147,15 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     Route::get('/sites/{site}', [SiteController::class, 'show'])
         ->name('sites.show');
+
+    Route::get('/sites/{site}/edit', [SiteController::class, 'edit'])
+        ->name('sites.edit');
+
+    Route::patch('/sites/{site}', [SiteController::class, 'update'])
+        ->name('sites.update');
+
+    Route::delete('/sites/{site}', [SiteController::class, 'destroy'])
+        ->name('sites.destroy');
 
     Route::patch('/sites/{site}/fault-notification-rule', [SiteController::class, 'updateFaultNotificationRule'])
         ->name('sites.fault-notification-rule.update');
@@ -182,6 +205,15 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     Route::post('/sites/{site}/mikrotik-devices', [MikrotikDeviceController::class, 'store'])
         ->name('mikrotik-devices.store');
+
+    Route::get('/sites/{site}/mikrotik-devices/{mikrotikDevice}/edit', [MikrotikDeviceController::class, 'edit'])
+        ->name('mikrotik-devices.edit');
+
+    Route::patch('/sites/{site}/mikrotik-devices/{mikrotikDevice}', [MikrotikDeviceController::class, 'update'])
+        ->name('mikrotik-devices.update');
+
+    Route::delete('/sites/{site}/mikrotik-devices/{mikrotikDevice}', [MikrotikDeviceController::class, 'destroy'])
+        ->name('mikrotik-devices.destroy');
 
     Route::post('/sites/{site}/mikrotik-devices/{mikrotikDevice}/test', [MikrotikDeviceController::class, 'test'])
         ->middleware('throttle:macho-operational')

@@ -21,6 +21,10 @@ class FaultAlertService
 
     public function evaluate(NetworkFaultEvent $event): Collection
     {
+        if (! app(PlanLimitService::class)->allowsForAccountId((int) $event->account_id, 'alerts')) {
+            return collect();
+        }
+
         $event->loadMissing(['site', 'mikrotikDevice']);
         $deliveryType = $event->status === 'resolved' ? 'fault_resolved' : 'fault_open';
         $rules = $this->rulesForEvent($event);

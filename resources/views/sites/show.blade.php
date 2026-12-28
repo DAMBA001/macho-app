@@ -26,6 +26,10 @@
                 </a>
 
                 @if ($canManageOperationalData)
+                    <a href="{{ route('sites.edit', $site) }}"
+                       class="macho-secondary-action border-white/20 bg-white/10 text-white hover:bg-white/15">
+                        Edit Site
+                    </a>
                     <a href="{{ route('mikrotik-devices.create', $site) }}"
                        class="macho-primary-action">
                         Add MikroTik
@@ -208,6 +212,13 @@
                                                         Scan for APs
                                                     </button>
                                                     </form>
+
+                                                    @if ($canManageOperationalData)
+                                                        <a href="{{ route('mikrotik-devices.edit', [$site, $device]) }}"
+                                                           class="px-3 py-2 bg-gray-100 text-gray-800 border border-gray-300 rounded-md text-xs font-semibold hover:bg-gray-200">
+                                                            Edit
+                                                        </a>
+                                                    @endif
                                                 </div>
                                             @else
                                                 <span class="text-xs text-gray-500">Read only</span>
@@ -376,7 +387,9 @@
                                             @endif
                                         </div>
 
-                                        @if ($canManageOperationalData)
+                                        @if ($canManageOperationalData && ! $continuousMonitoringAllowed)
+                                            <p class="text-xs font-semibold text-slate-600">Upgrade to enable scheduled pull monitoring</p>
+                                        @elseif ($canManageOperationalData)
                                             <div class="flex flex-wrap gap-2">
                                                 <form method="POST" action="{{ route('mikrotik-devices.pull-monitoring.update', [$site, $device]) }}">
                                                     @csrf
@@ -416,6 +429,7 @@
                                         @endif
                                     </div>
 
+                                    @if ($showDeploymentDetails)
                                     <div class="mt-4 rounded-lg border border-slate-200 bg-slate-50 p-4">
                                         <h5 class="text-sm font-bold text-slate-900">Safe dry-run test</h5>
                                         <p class="mt-1 text-sm text-slate-500">
@@ -442,11 +456,12 @@
                                             </label>
                                         </div>
                                     </div>
+                                    @endif
 
                                     <div class="mt-4">
                                         <h5 class="text-sm font-bold text-slate-900">Scheduled pull monitoring runs</h5>
                                         @if ($recentPullRuns->isEmpty())
-                                            <x-ui.empty-state title="No pull runs yet" message="Enable scheduled pull monitoring, then run the scheduler or dry-run command when you are ready." />
+                                            <x-ui.empty-state title="No pull runs yet" message="Enable scheduled pull monitoring and runs will appear here." />
                                         @else
                                             <div class="mt-2 overflow-x-auto">
                                                 <table class="min-w-full text-xs">
@@ -504,6 +519,7 @@
                             <span class="macho-badge border-cyan-200 bg-cyan-50 text-cyan-700">Read-only push</span>
                         </div>
 
+                        @if ($showDeploymentDetails && $deploymentReadiness)
                         @php
                             $deploymentBadgeStatus = match ($deploymentReadiness['status'] ?? 'not_ready') {
                                 'ready' => 'healthy',
@@ -606,6 +622,7 @@
                                 </div>
                             </div>
                         </section>
+                        @endif
 
                         <div class="space-y-5">
                             @foreach ($site->mikrotikDevices as $device)
@@ -651,14 +668,16 @@
                                                 Last push: {{ $device->last_push_seen_at?->diffForHumans() ?? 'Never' }} · Source IP: {{ $device->last_push_ip ?: 'Unknown' }}
                                             </p>
                                             <p class="mt-2 text-xs text-slate-500">
-                                                Endpoint URL. Public deployments need an APP_URL/domain reachable by the MikroTik; 127.0.0.1 is only useful for local testing.
+                                                Endpoint URL. The MikroTik must be able to reach this address.
                                             </p>
                                             <p class="mt-2 break-all rounded-md bg-slate-50 px-3 py-2 font-mono text-xs text-slate-700">
                                                 {{ $endpointUrl }}
                                             </p>
                                         </div>
 
-                                        @if ($canManageOperationalData)
+                                        @if ($canManageOperationalData && ! $continuousMonitoringAllowed)
+                                            <p class="text-xs font-semibold text-slate-600">Upgrade to enable push monitoring</p>
+                                        @elseif ($canManageOperationalData)
                                             <div class="flex flex-wrap gap-2">
                                                 <form method="POST" action="{{ route('mikrotik-devices.push-monitoring.update', [$site, $device]) }}">
                                                     @csrf
@@ -768,7 +787,9 @@
                                                 <div class="rounded-md border border-slate-200 bg-slate-50 p-3">
                                                     <h6 class="text-xs font-bold uppercase tracking-wide text-slate-600">Before going to site</h6>
                                                     <ul class="mt-2 space-y-1 text-xs text-slate-600">
-                                                        <li>Deploy MACHO APP to a public HTTPS URL and set APP_URL to that domain.</li>
+                                                        @if ($showDeploymentDetails)
+                                                            <li>Deploy MACHO APP to a public HTTPS URL and set APP_URL to that domain.</li>
+                                                        @endif
                                                         <li>Confirm the snapshot endpoint is reachable from outside your LAN.</li>
                                                         <li>Generate or rotate the push token, copy it once, and start with heartbeat.</li>
                                                         <li>Use a 5 to 15 minute interval and keep rollback steps ready.</li>
@@ -1306,7 +1327,9 @@
                                 <x-ui.status-badge :status="$faultAlertRuleEnabled ? 'active' : 'disabled'" />
                             </div>
 
-                            @if ($canManageOperationalData)
+                            @if (! $alertsAllowed)
+                                <p class="text-sm text-slate-600">Alerts are not included in your current plan. Upgrade to Growth ISP to receive fault alerts.</p>
+                            @elseif ($canManageOperationalData)
                                 <form method="POST" action="{{ route('sites.fault-notification-rule.update', $site) }}" class="space-y-4">
                                     @csrf
                                     @method('PATCH')

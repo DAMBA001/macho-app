@@ -77,6 +77,6 @@ class PlanSeeder extends Seeder
             );
         }
 
-        $this->command->info('✅ Plans seeded: Starter, Growth ISP, Pro ISP');
+        $this->command?->info('✅ Plans seeded: Starter, Growth ISP, Pro ISP');
     }
 }
