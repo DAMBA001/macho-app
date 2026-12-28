@@ -29,6 +29,19 @@ final class PackageUnits
         'bytes' => ['label' => 'bytes', 'factor' => 1],
     ];
 
+    /** @var array<string, array{label: string, factor: int}> */
+    public const GRACE = [
+        'days' => ['label' => 'Days', 'factor' => 1440],
+        'hours' => ['label' => 'Hours', 'factor' => 60],
+        'minutes' => ['label' => 'Minutes', 'factor' => 1],
+    ];
+
+    /** @var array<string, string> */
+    public const FAIR_USE_ACTIONS = [
+        Package::FUP_THROTTLE => 'Slow down',
+        Package::FUP_BLOCK => 'Block access',
+    ];
+
     /** @return list<PackageType> */
     public static function types(): array
     {
@@ -173,6 +186,47 @@ final class PackageUnits
         $unit = self::bestUnit([$bytes], self::DATA, 'gb');
 
         return self::toInput($bytes, $unit, self::DATA).' '.self::DATA[$unit]['label'];
+    }
+
+    public static function graceUnit(int $minutes): string
+    {
+        if ($minutes <= 0) {
+            return 'days';
+        }
+
+        foreach (self::GRACE as $unit => ['factor' => $factor]) {
+            if ($minutes % $factor === 0) {
+                return $unit;
+            }
+        }
+
+        return 'minutes';
+    }
+
+    public static function grace(int $minutes): string
+    {
+        $unit = self::graceUnit($minutes);
+        $value = intdiv($minutes, self::GRACE[$unit]['factor']);
+
+        return $value.' '.($value === 1 ? rtrim($unit, 's') : $unit);
+    }
+
+    public static function fairUse(Package $package): ?string
+    {
+        if (! $package->hasFairUse()) {
+            return null;
+        }
+
+        $limit = self::data($package->fup_limit_bytes);
+
+        if ($package->fup_action === Package::FUP_BLOCK) {
+            return "Fair use: blocked after {$limit}";
+        }
+
+        $down = self::speed((int) ($package->fup_download_kbps ?? $package->download_kbps));
+        $up = self::speed((int) ($package->fup_upload_kbps ?? $package->upload_kbps));
+
+        return "Fair use: {$down} / {$up} after {$limit}";
     }
 
     public static function hasBurst(Package $package): bool

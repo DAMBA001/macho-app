@@ -153,9 +153,12 @@ class PackageController extends Controller
     private function formData(Package $package): array
     {
         $currency = $this->tenant->account()->currency;
-        $speedFields = ['download', 'upload', 'burst_download', 'burst_upload', 'burst_threshold_download', 'burst_threshold_upload'];
+        $speedFields = ['download', 'upload', 'burst_download', 'burst_upload', 'burst_threshold_download', 'burst_threshold_upload', 'fup_download', 'fup_upload'];
         $speedUnit = PackageUnits::bestUnit(array_map(fn (string $field) => $package->getAttribute($field.'_kbps'), $speedFields), PackageUnits::SPEEDS, 'mbps');
         $dataUnit = PackageUnits::bestUnit([$package->data_cap_bytes], PackageUnits::DATA, 'gb');
+        $fupUnit = PackageUnits::bestUnit([$package->fup_limit_bytes], PackageUnits::DATA, 'gb');
+        $grace = (int) $package->grace_minutes;
+        $graceUnit = PackageUnits::graceUnit($grace);
 
         $values = [
             'name' => $package->name,
@@ -171,6 +174,12 @@ class PackageController extends Controller
             'data_cap' => $package->data_cap_bytes === null ? null : PackageUnits::toInput($package->data_cap_bytes, $dataUnit, PackageUnits::DATA),
             'data_cap_unit' => $dataUnit,
             'device_limit' => $package->device_limit,
+            'grace' => $grace > 0 ? intdiv($grace, PackageUnits::GRACE[$graceUnit]['factor']) : null,
+            'grace_unit' => $graceUnit,
+            'fup_enabled' => $package->hasFairUse(),
+            'fup_limit' => $package->fup_limit_bytes === null ? null : PackageUnits::toInput($package->fup_limit_bytes, $fupUnit, PackageUnits::DATA),
+            'fup_limit_unit' => $fupUnit,
+            'fup_action' => $package->hasFairUse() ? $package->fup_action : Package::FUP_THROTTLE,
             'router_ids' => $package->exists ? $package->routers()->pluck('mikrotik_devices.id')->map(fn ($id) => (int) $id)->all() : [],
         ];
 

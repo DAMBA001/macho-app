@@ -8,6 +8,7 @@ use App\Contracts\SessionController;
 use App\Data\AccountingUpdate;
 use App\Enums\AuditSource;
 use App\Jobs\Radius\DisconnectExhaustedSubscriber;
+use App\Jobs\Radius\FairUseDisconnect;
 use App\Models\MikrotikDevice;
 use App\Models\NetworkSession;
 use App\Models\Subscriber;
@@ -238,11 +239,16 @@ class RadiusSessionAccounting implements SessionAccounting
                     ->update($changes);
             }
 
-            if ($used > 0 && $session->isOnline() && $subscriber->package_id !== null && app()->bound(SessionController::class)) {
-                $cap = $subscriber->package?->data_cap_bytes;
+            if ($used > 0 && $subscriber->package_id !== null && app()->bound(SessionController::class)) {
+                $package = $subscriber->package;
+                $cap = $package?->data_cap_bytes;
+                $total = $changes['data_used_bytes'];
 
-                if ($cap !== null && $changes['data_used_bytes'] >= $cap) {
+                if ($cap !== null && $total >= $cap && $session->isOnline()) {
                     DisconnectExhaustedSubscriber::dispatch($accountId, (int) $subscriber->getKey())->afterCommit();
+                } elseif ($package?->fairUseAt($total) !== null && $package->fairUseAt((int) $subscriber->data_used_bytes) === null) {
+                    // Only the record that crosses the limit disconnects, so later logins keep the new treatment.
+                    FairUseDisconnect::dispatchFor($subscriber);
                 }
             }
         }

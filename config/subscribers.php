@@ -16,6 +16,15 @@ return [
 
     'max_compensation_minutes' => 60 * 24 * 366,
 
+    'statement' => [
+        // Days shown by default when choosing a statement period.
+        'default_days' => (int) env('SUBSCRIBER_STATEMENT_DAYS', 90),
+        // Longest period one statement may cover.
+        'max_days' => (int) env('SUBSCRIBER_STATEMENT_MAX_DAYS', 366),
+        // Most rows listed in each section of a statement.
+        'max_rows' => (int) env('SUBSCRIBER_STATEMENT_MAX_ROWS', 500),
+    ],
+
     'bindings' => [
         // Prefix of the comment that marks this platform's IP bindings on a router.
         'comment_prefix' => env('SUBSCRIBER_BINDING_COMMENT_PREFIX', 'macho-billing-binding'),

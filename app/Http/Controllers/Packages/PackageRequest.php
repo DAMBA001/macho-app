@@ -39,6 +39,12 @@ class PackageRequest extends FormRequest
         'burst_threshold_upload',
     ];
 
+    private const FUP_SPEEDS = ['fup_download', 'fup_upload'];
+
+    private const FUP_FIELDS = ['fup_limit', 'fup_limit_unit', 'fup_action', ...self::FUP_SPEEDS];
+
+    private const MAX_GRACE_MINUTES = 60 * 24 * 90;
+
     /** @var array<string, mixed> */
     private array $parsed = [];
 
@@ -55,7 +61,7 @@ class PackageRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
-        foreach (['price', 'download', 'upload', 'data_cap', ...self::BURST_SPEEDS] as $field) {
+        foreach (['price', 'download', 'upload', 'data_cap', 'fup_limit', ...self::FUP_SPEEDS, ...self::BURST_SPEEDS] as $field) {
             $value = $this->input($field);
 
             if (is_int($value) || is_float($value)) {
@@ -68,6 +74,32 @@ class PackageRequest extends FormRequest
                 $this->merge([$field => null]);
             }
         }
+
+        if ($this->input('type') !== PackageType::Pppoe->value && $this->hasGraceInput()) {
+            $this->merge(['grace' => null, 'grace_unit' => null]);
+        }
+
+        if ($this->hasFairUseInput()) {
+            $cleared = match (true) {
+                ! $this->boolean('fup_enabled') => self::FUP_FIELDS,
+                $this->input('fup_action') === Package::FUP_BLOCK => self::FUP_SPEEDS,
+                default => [],
+            };
+
+            foreach ($cleared as $field) {
+                $this->merge([$field => null]);
+            }
+        }
+    }
+
+    private function hasGraceInput(): bool
+    {
+        return $this->exists('grace');
+    }
+
+    private function hasFairUseInput(): bool
+    {
+        return $this->exists('fup_enabled');
     }
 
     public function rules(): array
@@ -107,6 +139,25 @@ class PackageRequest extends FormRequest
             $rules[$field] = [$burst ? 'required' : 'nullable', 'string', 'max:24'];
         }
 
+        if ($this->hasGraceInput()) {
+            $rules['grace'] = ['nullable', 'integer', 'min:0', 'max:'.self::MAX_GRACE_MINUTES];
+            $rules['grace_unit'] = ['required_with:grace', 'nullable', 'string', Rule::in(array_keys(PackageUnits::GRACE))];
+        }
+
+        if ($this->hasFairUseInput()) {
+            $fup = $this->boolean('fup_enabled') ? 'required' : 'nullable';
+            $throttle = $this->boolean('fup_enabled') && $this->input('fup_action') === Package::FUP_THROTTLE ? 'required' : 'nullable';
+
+            $rules['fup_enabled'] = ['nullable', 'boolean'];
+            $rules['fup_limit'] = [$fup, 'string', 'max:32'];
+            $rules['fup_limit_unit'] = [$fup, 'string', Rule::in(array_keys(PackageUnits::DATA))];
+            $rules['fup_action'] = [$fup, 'string', Rule::in(array_keys(PackageUnits::FAIR_USE_ACTIONS))];
+
+            foreach (self::FUP_SPEEDS as $field) {
+                $rules[$field] = [$throttle, 'string', 'max:24'];
+            }
+        }
+
         return $rules;
     }
 
@@ -123,6 +174,13 @@ class PackageRequest extends FormRequest
             'burst_threshold_upload' => 'upload burst threshold',
             'burst_seconds' => 'burst time',
             'data_cap' => 'data cap',
+            'grace' => 'grace period',
+            'grace_unit' => 'grace unit',
+            'fup_limit' => 'fair-use limit',
+            'fup_limit_unit' => 'fair-use unit',
+            'fup_action' => 'fair-use action',
+            'fup_download' => 'fair-use download speed',
+            'fup_upload' => 'fair-use upload speed',
             'router_ids' => 'routers',
             'router_ids.*' => 'router',
         ];
@@ -207,6 +265,9 @@ class PackageRequest extends FormRequest
                 $this->parsed['data_cap_bytes'] = $this->parseUnit($validator, 'data_cap', $this->input('data_cap_unit'), PackageUnits::DATA, self::MAX_BYTES);
             }
 
+            $this->parseGrace($validator);
+            $this->parseFairUse($validator);
+
             $package = $this->route('package');
 
             if ($package instanceof Package && ! $errors->has('type') && $package->type->value !== $this->input('type') && $package->subscribers()->exists()) {
@@ -241,7 +302,85 @@ class PackageRequest extends FormRequest
             $attributes[$field.'_kbps'] = $burst ? $this->parsed[$field.'_kbps'] : null;
         }
 
+        if ($this->hasGraceInput()) {
+            $attributes['grace_minutes'] = $this->parsed['grace_minutes'];
+        }
+
+        if ($this->hasFairUseInput()) {
+            $fup = $this->boolean('fup_enabled');
+            $throttle = $fup && $data['fup_action'] === Package::FUP_THROTTLE;
+
+            $attributes += [
+                'fup_limit_bytes' => $fup ? $this->parsed['fup_limit_bytes'] : null,
+                'fup_action' => $fup ? $data['fup_action'] : null,
+                'fup_period' => $fup ? Package::FUP_CYCLE : null,
+                'fup_download_kbps' => $throttle ? $this->parsed['fup_download_kbps'] : null,
+                'fup_upload_kbps' => $throttle ? $this->parsed['fup_upload_kbps'] : null,
+            ];
+        }
+
         return $attributes;
+    }
+
+    private function parseGrace(Validator $validator): void
+    {
+        $errors = $validator->errors();
+        $this->parsed['grace_minutes'] = 0;
+
+        if (! $this->hasGraceInput() || ! $this->filled('grace') || $errors->has('grace') || $errors->has('grace_unit')) {
+            return;
+        }
+
+        $minutes = (int) $this->input('grace') * PackageUnits::GRACE[$this->input('grace_unit')]['factor'];
+
+        if ($minutes > self::MAX_GRACE_MINUTES) {
+            $errors->add('grace', 'The grace period can be at most '.PackageUnits::grace(self::MAX_GRACE_MINUTES).'.');
+
+            return;
+        }
+
+        $this->parsed['grace_minutes'] = $minutes;
+    }
+
+    private function parseFairUse(Validator $validator): void
+    {
+        if (! $this->hasFairUseInput() || ! $this->boolean('fup_enabled')) {
+            return;
+        }
+
+        $errors = $validator->errors();
+
+        if (! $errors->has('fup_limit') && ! $errors->has('fup_limit_unit')) {
+            $limit = $this->parseUnit($validator, 'fup_limit', $this->input('fup_limit_unit'), PackageUnits::DATA, self::MAX_BYTES);
+            $cap = $this->parsed['data_cap_bytes'];
+
+            if ($limit !== null && $cap !== null && $limit >= $cap) {
+                $errors->add('fup_limit', 'The fair-use limit must be lower than the data cap.');
+            }
+
+            $this->parsed['fup_limit_bytes'] = $limit;
+        }
+
+        if ($this->input('fup_action') !== Package::FUP_THROTTLE || $errors->has('speed_unit')) {
+            return;
+        }
+
+        foreach (['download', 'upload'] as $direction) {
+            $field = 'fup_'.$direction;
+
+            if ($errors->has($field)) {
+                continue;
+            }
+
+            $kbps = $this->parseUnit($validator, $field, $this->input('speed_unit'), PackageUnits::SPEEDS, self::MAX_KBPS);
+            $base = $this->parsed[$direction.'_kbps'] ?? null;
+
+            if ($kbps !== null && $base !== null && $kbps >= $base) {
+                $errors->add($field, "The fair-use {$direction} speed must be lower than the {$direction} speed.");
+            }
+
+            $this->parsed[$field.'_kbps'] = $kbps;
+        }
     }
 
     /** @return list<int> */

@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Subscribers\SubscriberBillingController;
 use App\Http\Controllers\Subscribers\SubscriberController;
 use App\Http\Controllers\Subscribers\SubscriberLifecycleController;
 use Illuminate\Support\Facades\Route;
@@ -35,4 +36,15 @@ Route::prefix('subscribers/{subscriber}')->name('subscribers.')->where(['subscri
     Route::delete('/', 'destroy')
         ->middleware(['can:subscribers.delete', 'reconfirm'])
         ->name('destroy');
+});
+
+Route::prefix('subscribers/{subscriber}')->name('subscribers.')->where(['subscriber' => '[0-9]{1,18}'])->controller(SubscriberBillingController::class)->group(function () {
+    Route::middleware(['can:subscribers.update', 'can:invoices.manage', 'reconfirm'])->group(function () {
+        Route::put('/discount', 'discount')->name('discount');
+        Route::delete('/discount', 'removeDiscount')->name('discount.remove');
+    });
+
+    Route::get('/statement', 'statement')
+        ->middleware(['can:subscribers.view', 'can:payments.view'])
+        ->name('statement');
 });
