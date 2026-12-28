@@ -14,18 +14,26 @@ Days 1 to 6 are integrated on `cursor/billing-shared-schema-e14c`. Day 7 is part
 | Security fixes | [#34](https://github.com/DAMBA001/macho-app/pull/34) | `cursor/security-hardening-61aa` | Merged into `cursor/billing-shared-schema-e14c` |
 | Onboarding checklist and platform admin | [#35](https://github.com/DAMBA001/macho-app/pull/35) | `cursor/onboarding-platform-admin-ab13` | Merged into `cursor/billing-shared-schema-e14c` |
 | Staging deployment and handover | [#33](https://github.com/DAMBA001/macho-app/pull/33) | `cursor/staging-handover-5864` | Merged into `cursor/billing-shared-schema-e14c` |
-| UI fixes | None yet | | In progress |
+| UI fixes | [#36](https://github.com/DAMBA001/macho-app/pull/36) | `cursor/ui-fixes-74a1` | Open, partial work |
+
+### Known issue
+
+RADIUS still authorizes subscribers of a suspended workspace. Suspension blocks the console, customer portal, captive portal, API and webhooks through `PlanLimitService`, but `app/Services/Radius/RadiusAccessAuthorizer.php` does not check it.
 
 ### Remaining steps
 
-1. Finish the UI fixes using the Day 7 area 3 prompt below, unless a UI fixes pull request into `cursor/billing-shared-schema-e14c` already exists. Merge it the same way with `git merge --no-ff`.
-2. Rerun `php artisan test tests/Feature/EndToEnd tests/Feature/Security tests/Feature/Platform` after merging the UI fixes. These suites already pass together on the merged #32 to #35.
-3. Update the "Day 7 integration work" section of `docs/HANDOVER.md` to link `docs/END_TO_END.md`, `docs/SECURITY_REVIEW.md`, `docs/UI_REVIEW.md` and `docs/PLATFORM_ADMIN.md`. Add `php artisan platform:grant-admin {email}` and `SESSION_SECURE_COOKIE=true` to `docs/STAGING.md` and `docs/HANDOVER.md` where they are missing.
-4. Raise the default `DB_QUEUE_RETRY_AFTER` in `config/queue.php` above the 120-second timeout of `CloseStaleSessions`, for example to 180.
-5. Run the full suite with `php artisan test`, preferably on PostgreSQL, plus `python -m unittest discover -s scanner` and `npm run build`.
-6. In a browser, check `/getting-started` and `/platform`, including suspending and restoring a workspace.
-7. Update this README to mark Day 7 integrated, link `docs/STAGING.md` and `docs/HANDOVER.md` from the Deployment section, and remove this checkpoint.
-8. Push `cursor/billing-shared-schema-e14c`, update the description of [#1](https://github.com/DAMBA001/macho-app/pull/1) and wait for CI to pass. Do not touch `master`.
+1. Finish the UI fixes on `cursor/ui-fixes-74a1` (#36), following the Day 7 area 3 prompt below. Recheck the existing fixes in a browser at 1440px and 390px and run the full test suite.
+2. Complete the 390px layout review after each page has finished laying out. Review empty-data console pages, the captive portal, the customer portal, and pages reached only through forms: receipts, the export ready page, message review, compensation and bulk compensation, and the hotspot preview. Check in a browser that forms show validation errors and keep entered values.
+3. Write `docs/UI_REVIEW.md` and add tests in `tests/Feature/Ui/`. Once #36 has green CI, merge it with `git merge --no-ff origin/cursor/ui-fixes-74a1 -m "Merge pull request #36 from DAMBA001/cursor/ui-fixes-74a1"`.
+4. In `resources/views/dashboard.blade.php`, hide setup-step links to create pages that the user's role cannot open, and add a `label` to its two empty states.
+5. Decide whether RADIUS should refuse subscribers of a suspended workspace. If so, add the check in `app/Services/Radius/RadiusAccessAuthorizer.php` with a test. Otherwise record the behavior in `docs/PLATFORM_ADMIN.md` and `docs/HANDOVER.md`.
+6. Rerun `php artisan test tests/Feature/EndToEnd tests/Feature/Security tests/Feature/Platform` after merging the UI fixes. These suites already pass together on the merged #32 to #35.
+7. Update the "Day 7 integration work" section of `docs/HANDOVER.md` to link `docs/END_TO_END.md`, `docs/SECURITY_REVIEW.md`, `docs/UI_REVIEW.md` and `docs/PLATFORM_ADMIN.md`. Add `php artisan platform:grant-admin {email}` and `SESSION_SECURE_COOKIE=true` to `docs/STAGING.md` and `docs/HANDOVER.md` where they are missing.
+8. Raise the default `DB_QUEUE_RETRY_AFTER` in `config/queue.php` above the 120-second timeout of `CloseStaleSessions`, for example to 180.
+9. Run the full suite with `php artisan test`, preferably on PostgreSQL, plus `python -m unittest discover -s scanner` and `npm run build`.
+10. In a browser, check `/getting-started` and `/platform`, including suspending and restoring a workspace.
+11. Update this README to mark Day 7 integrated, link `docs/STAGING.md` and `docs/HANDOVER.md` from the Deployment section, and remove this checkpoint.
+12. Push `cursor/billing-shared-schema-e14c`, update the description of [#1](https://github.com/DAMBA001/macho-app/pull/1) and wait for CI to pass. Do not touch `master`.
 
 ## End goal
 
