@@ -75,9 +75,10 @@ class Subscriber extends Model
         ];
     }
 
+    /** Includes archived packages, which existing subscribers keep. */
     public function package(): BelongsTo
     {
-        return $this->belongsTo(Package::class, 'package_id');
+        return $this->belongsTo(Package::class, 'package_id')->withTrashed();
     }
 
     public function site(): BelongsTo
@@ -148,6 +149,13 @@ class Subscriber extends Model
         }
 
         return $this->grace_until?->greaterThan($this->expires_at) ? $this->grace_until : $this->expires_at;
+    }
+
+    public function isExpired(?CarbonInterface $at = null): bool
+    {
+        $ends = $this->accessEndsAt();
+
+        return $ends !== null && $ends->lessThanOrEqualTo($at ?? now());
     }
 
     public function hasAccess(?CarbonInterface $at = null): bool

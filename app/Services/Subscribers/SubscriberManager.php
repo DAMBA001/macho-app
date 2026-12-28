@@ -1,0 +1,710 @@
+<?php
+
+namespace App\Services\Subscribers;
+
+use App\Contracts\AuditLogger;
+use App\Contracts\SequenceGenerator;
+use App\Contracts\SubscriberService;
+use App\Enums\ServiceExtensionReason;
+use App\Enums\SubscriberStatus;
+use App\Enums\SubscriberType;
+use App\Events\SubscriberAccessChanged;
+use App\Events\SubscriberCreated;
+use App\Events\SubscriberRenewed;
+use App\Models\Account;
+use App\Models\MikrotikDevice;
+use App\Models\Package;
+use App\Models\ServiceExtension;
+use App\Models\Subscriber;
+use App\Tenancy\TenantContext;
+use BackedEnum;
+use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
+use Closure;
+use DateTimeInterface;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+use InvalidArgumentException;
+use Throwable;
+
+class SubscriberManager implements SubscriberService
+{
+    private const EDITABLE = [
+        'type', 'name', 'username', 'access_password', 'phone', 'email', 'address',
+        'package_id', 'site_id', 'mikrotik_device_id',
+        'static_ip', 'mac_address', 'grace_until',
+        'discount_type', 'discount_value', 'discount_ends_at',
+    ];
+
+    private const ACCESS_FIELDS = [
+        'type', 'username', 'access_password', 'package_id', 'mikrotik_device_id',
+        'static_ip', 'mac_address', 'grace_until',
+    ];
+
+    private const DATE_FIELDS = ['expires_at', 'grace_until', 'discount_ends_at'];
+
+    public function __construct(
+        private readonly TenantContext $tenant,
+        private readonly AuditLogger $audit,
+        private readonly SequenceGenerator $sequences,
+        private readonly PhoneNumber $phones,
+        private readonly SubscriberPackages $packages,
+    ) {}
+
+    /**
+     * A subscriber created without an expires_at key starts expired, so
+     * access begins with the first renewal. Pass expires_at => null for no expiry.
+     */
+    public function create(array $attributes): Subscriber
+    {
+        $account = $this->account();
+        $data = $this->prepare($attributes, $account, null);
+
+        return $this->guardingUsername(fn () => DB::transaction(function () use ($account, $data) {
+            $number = $this->nextAccountNumber($account);
+            $data['username'] = $data['username'] ?? $this->generateUsername($account, $number);
+            $this->assertUsernameFree($account, $data['username']);
+
+            $subscriber = new Subscriber($data);
+            $subscriber->account_id = $account->id;
+            $subscriber->account_number = $number;
+            $subscriber->status = SubscriberStatus::Active;
+
+            if (! array_key_exists('expires_at', $data)) {
+                $subscriber->expires_at = $this->now();
+            }
+
+            if ($subscriber->access_password === null && $subscriber->type !== SubscriberType::Binding) {
+                $subscriber->access_password = $this->generatePassword();
+            }
+
+            $subscriber->save();
+
+            $this->audit->record('subscriber.created', $subscriber, [], $this->snapshot($subscriber, array_keys($data + ['account_number' => null, 'expires_at' => null])));
+
+            SubscriberCreated::dispatch($subscriber);
+
+            return $subscriber;
+        }));
+    }
+
+    public function update(Subscriber $subscriber, array $attributes): Subscriber
+    {
+        return $this->guardingUsername(fn () => $this->locked($subscriber, function (Subscriber $locked, Account $account) use ($attributes) {
+            $data = $this->prepare($attributes, $account, $locked);
+
+            if (array_key_exists('username', $data) && $data['username'] !== $locked->username) {
+                $this->assertUsernameFree($account, $data['username'], $locked);
+            }
+
+            $locked->fill($data);
+            $changed = array_keys($locked->getDirty());
+
+            if ($changed === []) {
+                return $locked;
+            }
+
+            $old = $this->snapshot($locked, $changed, original: true);
+            $locked->save();
+
+            $this->audit->record('subscriber.updated', $locked, $old, $this->snapshot($locked, $changed));
+
+            if (array_intersect($changed, self::ACCESS_FIELDS) !== []) {
+                SubscriberAccessChanged::dispatch($locked);
+            }
+
+            return $locked;
+        }));
+    }
+
+    public function renew(Subscriber $subscriber, Package $package, ServiceExtensionReason $reason, ?Model $source = null): ServiceExtension
+    {
+        if ($reason === ServiceExtensionReason::Reversal) {
+            throw new InvalidArgumentException('A reversal cannot renew service.');
+        }
+
+        return $this->locked($subscriber, function (Subscriber $locked, Account $account) use ($package, $reason, $source) {
+            if ($source !== null) {
+                $this->assertSource($source, $account);
+
+                if ($existing = $this->existingExtension($source, $reason, $locked)) {
+                    return $existing;
+                }
+            }
+
+            $this->assertOwned($package, $account);
+
+            if (! $package->supports($locked->type)) {
+                throw new SubscriberActionException('This package does not support the subscriber type.');
+            }
+
+            $previous = $locked->expires_at;
+            $start = $this->extensionStart($locked)->setTimezone($this->timezone($account));
+            $next = $this->utc($package->expiryFrom($start));
+
+            try {
+                $extension = DB::transaction(fn () => $this->recordExtension(
+                    $locked, $reason, $previous, $next, null, $package->getKey(), $source,
+                ));
+            } catch (UniqueConstraintViolationException $e) {
+                if ($source !== null && ($existing = $this->existingExtension($source, $reason, $locked))) {
+                    return $existing;
+                }
+
+                throw $e;
+            }
+
+            $old = $this->snapshot($locked, ['expires_at', 'package_id']);
+            $locked->forceFill(['expires_at' => $next, 'package_id' => $package->getKey()])->save();
+
+            $this->audit->record('subscriber.renewed', $locked, $old, $this->snapshot($locked, ['expires_at', 'package_id']), [
+                'service_extension_id' => $extension->id,
+                'reason' => $reason->value,
+            ]);
+
+            SubscriberRenewed::dispatch($locked, $extension);
+            SubscriberAccessChanged::dispatch($locked);
+
+            return $extension;
+        });
+    }
+
+    public function changeExpiry(Subscriber $subscriber, ?CarbonInterface $expiresAt, string $note): ServiceExtension
+    {
+        $note = $this->requireText('note', $note, 'Give a reason for the expiry change.');
+
+        return $this->locked($subscriber, function (Subscriber $locked) use ($expiresAt, $note) {
+            $next = $expiresAt === null ? null : $this->utc($expiresAt);
+
+            return $this->moveExpiry($locked, ServiceExtensionReason::Manual, $next, $note, 'subscriber.expiry_changed');
+        });
+    }
+
+    public function compensate(Subscriber $subscriber, int $minutes, string $note): ServiceExtension
+    {
+        $note = $this->requireText('note', $note, 'Give a reason for the compensation.');
+        $max = (int) config('subscribers.max_compensation_minutes');
+
+        if ($minutes < 1 || $minutes > $max) {
+            throw ValidationException::withMessages(['minutes' => "Compensation must be between 1 and {$max} minutes."]);
+        }
+
+        return $this->locked($subscriber, function (Subscriber $locked) use ($minutes, $note) {
+            if ($locked->expires_at === null) {
+                throw new SubscriberActionException('A subscriber without an expiry cannot be compensated.');
+            }
+
+            $next = $this->extensionStart($locked)->addMinutes($minutes);
+
+            return $this->moveExpiry($locked, ServiceExtensionReason::Compensation, $next, $note, 'subscriber.compensated', ['minutes' => $minutes]);
+        });
+    }
+
+    public function pause(Subscriber $subscriber, ?CarbonInterface $until = null): void
+    {
+        $this->locked($subscriber, function (Subscriber $locked) use ($until) {
+            $this->assertStatus($locked, [SubscriberStatus::Active], 'Only an active subscriber can be paused.');
+
+            $now = $this->now();
+            $end = $until === null ? null : $this->utc($until);
+
+            if ($end !== null && $end->lessThanOrEqualTo($now)) {
+                throw ValidationException::withMessages(['paused_until' => 'The pause must end in the future.']);
+            }
+
+            $this->transition($locked, 'subscriber.paused', [
+                'status' => SubscriberStatus::Paused,
+                'paused_at' => $now,
+                'paused_until' => $end,
+            ]);
+        });
+    }
+
+    public function resume(Subscriber $subscriber): void
+    {
+        $this->locked($subscriber, function (Subscriber $locked) {
+            $this->assertStatus($locked, [SubscriberStatus::Paused], 'Only a paused subscriber can be resumed.');
+
+            $this->transition($locked, 'subscriber.resumed', [
+                'status' => SubscriberStatus::Active,
+                'expires_at' => $this->expiryAfterPause($locked),
+                'paused_at' => null,
+                'paused_until' => null,
+            ]);
+        });
+    }
+
+    public function block(Subscriber $subscriber, string $reason): void
+    {
+        $reason = $this->requireText('block_reason', $reason, 'Give a reason for blocking this subscriber.');
+
+        $this->locked($subscriber, function (Subscriber $locked) use ($reason) {
+            $this->assertStatus($locked, [SubscriberStatus::Active, SubscriberStatus::Paused], 'This subscriber is already blocked.');
+
+            $this->transition($locked, 'subscriber.blocked', [
+                'status' => SubscriberStatus::Blocked,
+                'expires_at' => $this->expiryAfterPause($locked),
+                'paused_at' => null,
+                'paused_until' => null,
+                'blocked_at' => $this->now(),
+                'block_reason' => $reason,
+            ]);
+        });
+    }
+
+    public function unblock(Subscriber $subscriber): void
+    {
+        $this->locked($subscriber, function (Subscriber $locked) {
+            $this->assertStatus($locked, [SubscriberStatus::Blocked], 'Only a blocked subscriber can be unblocked.');
+
+            $this->transition($locked, 'subscriber.unblocked', [
+                'status' => SubscriberStatus::Active,
+                'blocked_at' => null,
+                'block_reason' => null,
+            ]);
+        });
+    }
+
+    public function delete(Subscriber $subscriber): void
+    {
+        $this->locked($subscriber, function (Subscriber $locked) {
+            $old = $this->snapshot($locked, ['account_number', 'username', 'name', 'status', 'expires_at']);
+            $locked->delete();
+
+            $this->audit->record('subscriber.deleted', $locked, $old);
+
+            SubscriberAccessChanged::dispatch($locked);
+        });
+    }
+
+    private function locked(Subscriber $subscriber, Closure $callback): mixed
+    {
+        $account = $this->account();
+        $this->assertOwned($subscriber, $account);
+
+        return DB::transaction(function () use ($subscriber, $account, $callback) {
+            $locked = Subscriber::query()
+                ->where('account_id', $account->id)
+                ->whereKey($subscriber->getKey())
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $result = $callback($locked, $account);
+
+            $subscriber->setRawAttributes($locked->getAttributes(), true);
+            $subscriber->unsetRelation('package')->unsetRelation('router')->unsetRelation('site');
+
+            return $result === $locked ? $subscriber : $result;
+        });
+    }
+
+    private function transition(Subscriber $subscriber, string $action, array $changes): void
+    {
+        $fields = array_keys($changes);
+        $old = $this->snapshot($subscriber, $fields);
+        $previous = $subscriber->expires_at;
+
+        $subscriber->forceFill($changes)->save();
+
+        if (array_key_exists('expires_at', $changes) && $previous !== null && ! $previous->equalTo($subscriber->expires_at)) {
+            $this->recordExtension($subscriber, ServiceExtensionReason::Manual, $previous, $subscriber->expires_at, 'Time restored after pause');
+        }
+
+        $this->audit->record($action, $subscriber, $old, $this->snapshot($subscriber, $fields));
+
+        SubscriberAccessChanged::dispatch($subscriber);
+    }
+
+    /** Give back the time spent paused while service was still running. */
+    private function expiryAfterPause(Subscriber $subscriber): ?CarbonImmutable
+    {
+        $expires = $subscriber->expires_at;
+        $pausedAt = $subscriber->paused_at;
+
+        if ($subscriber->status !== SubscriberStatus::Paused || $expires === null || $pausedAt === null || $expires->lessThanOrEqualTo($pausedAt)) {
+            return $expires;
+        }
+
+        $seconds = (int) $pausedAt->diffInSeconds($this->now(), true);
+
+        return $this->utc($expires)->addSeconds($seconds);
+    }
+
+    private function moveExpiry(Subscriber $subscriber, ServiceExtensionReason $reason, ?CarbonImmutable $next, string $note, string $action, array $context = []): ServiceExtension
+    {
+        $previous = $subscriber->expires_at;
+        $old = $this->snapshot($subscriber, ['expires_at']);
+
+        $extension = $this->recordExtension($subscriber, $reason, $previous, $next, $note);
+        $subscriber->forceFill(['expires_at' => $next])->save();
+
+        $this->audit->record($action, $subscriber, $old, $this->snapshot($subscriber, ['expires_at']), $context + [
+            'service_extension_id' => $extension->id,
+            'note' => $note,
+        ]);
+
+        SubscriberAccessChanged::dispatch($subscriber);
+
+        return $extension;
+    }
+
+    private function recordExtension(
+        Subscriber $subscriber,
+        ServiceExtensionReason $reason,
+        ?CarbonInterface $previous,
+        ?CarbonInterface $next,
+        ?string $note = null,
+        ?int $packageId = null,
+        ?Model $source = null,
+    ): ServiceExtension {
+        return ServiceExtension::query()->create([
+            'account_id' => $subscriber->account_id,
+            'subscriber_id' => $subscriber->id,
+            'package_id' => $packageId ?? $subscriber->package_id,
+            'user_id' => $this->actorId($subscriber),
+            'reason' => $reason,
+            'source_type' => $source?->getMorphClass(),
+            'source_id' => $source?->getKey(),
+            'previous_expires_at' => $previous === null ? null : $this->utc($previous),
+            'new_expires_at' => $next === null ? null : $this->utc($next),
+            'note' => $note,
+        ]);
+    }
+
+    private function existingExtension(Model $source, ServiceExtensionReason $reason, Subscriber $subscriber): ?ServiceExtension
+    {
+        $existing = ServiceExtension::query()
+            ->where('account_id', $subscriber->account_id)
+            ->where('source_type', $source->getMorphClass())
+            ->where('source_id', $source->getKey())
+            ->where('reason', $reason->value)
+            ->first();
+
+        if ($existing !== null && (int) $existing->subscriber_id !== (int) $subscriber->id) {
+            throw new SubscriberActionException('This source has already renewed another subscriber.');
+        }
+
+        return $existing;
+    }
+
+    private function assertSource(Model $source, Account $account): void
+    {
+        if (! $source->exists || $source->getKey() === null) {
+            throw new InvalidArgumentException('A renewal source must be a saved record.');
+        }
+
+        $owner = $source->getAttribute('account_id');
+
+        if ($owner !== null && (int) $owner !== (int) $account->id) {
+            throw (new ModelNotFoundException)->setModel($source::class, [$source->getKey()]);
+        }
+    }
+
+    private function extensionStart(Subscriber $subscriber): CarbonImmutable
+    {
+        $now = $this->now();
+        $expires = $subscriber->expires_at;
+
+        return $expires !== null && $expires->greaterThan($now) ? $this->utc($expires) : $now;
+    }
+
+    private function prepare(array $attributes, Account $account, ?Subscriber $current): array
+    {
+        $allowed = $current === null ? [...self::EDITABLE, 'expires_at'] : self::EDITABLE;
+
+        if ($unknown = array_diff(array_keys($attributes), $allowed)) {
+            throw new InvalidArgumentException('Unsupported subscriber attributes: '.implode(', ', $unknown).'.');
+        }
+
+        foreach ($attributes as $key => $value) {
+            if ($value instanceof BackedEnum) {
+                $attributes[$key] = $value->value;
+            } elseif (is_string($value) && $key !== 'access_password') {
+                $value = trim($value);
+                $attributes[$key] = $value === '' ? null : $value;
+            }
+        }
+
+        foreach (self::DATE_FIELDS as $field) {
+            if (isset($attributes[$field])) {
+                $attributes[$field] = $this->parseDate($field, $attributes[$field]);
+            }
+        }
+
+        if (isset($attributes['phone']) && is_string($attributes['phone'])) {
+            try {
+                $attributes['phone'] = $this->phones->toE164($attributes['phone'], $account->country_code);
+            } catch (InvalidArgumentException $e) {
+                throw ValidationException::withMessages(['phone' => $e->getMessage()]);
+            }
+        }
+
+        if (isset($attributes['mac_address']) && is_string($attributes['mac_address'])) {
+            $hex = strtoupper(preg_replace('/[:\-.]/', '', $attributes['mac_address']));
+            $attributes['mac_address'] = preg_match('/^[0-9A-F]{12}$/', $hex) ? implode(':', str_split($hex, 2)) : $attributes['mac_address'];
+        }
+
+        if (array_key_exists('access_password', $attributes) && ($attributes['access_password'] === null || $attributes['access_password'] === '')) {
+            unset($attributes['access_password']);
+        }
+
+        $required = $current === null ? 'required' : 'sometimes';
+        $owned = fn (string $table) => Rule::exists($table, 'id')->where('account_id', $account->id);
+
+        $rules = [
+            'type' => [$required, 'required', Rule::enum(SubscriberType::class)],
+            'name' => [$required, 'required', 'string', 'max:255'],
+            'username' => [$current === null ? 'nullable' : 'required', 'string', 'max:128', 'regex:/^[A-Za-z0-9._@+\-]+$/'],
+            'access_password' => ['string', 'min:4', 'max:64'],
+            'phone' => ['nullable', 'string', 'max:32'],
+            'email' => ['nullable', 'email', 'max:255'],
+            'address' => ['nullable', 'string', 'max:255'],
+            'package_id' => ['nullable', 'integer', $owned('packages')],
+            'site_id' => ['nullable', 'integer', $owned('sites')],
+            'mikrotik_device_id' => ['nullable', 'integer', $owned('mikrotik_devices')],
+            'static_ip' => ['nullable', 'ip'],
+            'mac_address' => ['nullable', 'mac_address'],
+            'discount_type' => ['nullable', Rule::in(['percent', 'fixed'])],
+            'discount_value' => ['nullable', 'integer', 'min:0'],
+        ];
+
+        $rules['username'] = ['sometimes', ...$rules['username']];
+
+        if ($current !== null && ($attributes['username'] ?? null) === $current->username) {
+            $rules['username'] = ['sometimes', 'required', 'string', 'max:128'];
+        }
+
+        Validator::make($attributes, $rules, [
+            'username.regex' => 'The username may contain only letters, numbers and . _ - @ +.',
+        ])->validate();
+
+        $data = $attributes;
+
+        foreach (['package_id', 'site_id', 'mikrotik_device_id', 'discount_value'] as $field) {
+            if (isset($data[$field])) {
+                $data[$field] = (int) $data[$field];
+            }
+        }
+
+        $this->checkAssignment($data, $account, $current);
+
+        return $data;
+    }
+
+    private function checkAssignment(array &$data, Account $account, ?Subscriber $current): void
+    {
+        $value = fn (string $field) => array_key_exists($field, $data) ? $data[$field] : $current?->getAttribute($field);
+
+        $type = $value('type');
+        $type = $type instanceof SubscriberType ? $type : SubscriberType::from($type);
+        $packageId = $value('package_id');
+        $routerId = $value('mikrotik_device_id');
+
+        $changed = $current === null
+            || $type !== $current->type
+            || (int) $packageId !== (int) $current->package_id
+            || (int) $routerId !== (int) $current->mikrotik_device_id;
+
+        if (! $changed) {
+            return;
+        }
+
+        $router = $routerId === null ? null : MikrotikDevice::query()->where('account_id', $account->id)->findOrFail($routerId);
+
+        if ($router !== null && $value('site_id') === null && $router->site_id !== null) {
+            $data['site_id'] = (int) $router->site_id;
+        }
+
+        if ($packageId === null) {
+            return;
+        }
+
+        $package = Package::withTrashed()->where('account_id', $account->id)->findOrFail($packageId);
+        $samePackage = $current !== null && (int) $packageId === (int) $current->package_id;
+
+        $message = match (true) {
+            ! $samePackage && ! $this->packages->isAssignable($package) => 'This package is not available for assignment.',
+            ! $package->supports($type) => 'This package does not support the selected subscriber type.',
+            ! $this->packages->isAvailableOn($package, $router) => $router === null
+                ? 'Choose one of the routers this package is limited to.'
+                : 'This package is not available on the selected router.',
+            default => null,
+        };
+
+        if ($message !== null) {
+            throw ValidationException::withMessages(['package_id' => $message]);
+        }
+    }
+
+    private function assertUsernameFree(Account $account, string $username, ?Subscriber $except = null): void
+    {
+        $taken = Subscriber::withTrashed()
+            ->where('account_id', $account->id)
+            ->whereRaw('LOWER(username) = ?', [Str::lower($username)])
+            ->when($except, fn ($query) => $query->whereKeyNot($except->getKey()))
+            ->exists();
+
+        if ($taken) {
+            throw $this->usernameTaken();
+        }
+    }
+
+    private function usernameTaken(): ValidationException
+    {
+        return ValidationException::withMessages(['username' => 'This username is already in use or belonged to a deleted subscriber.']);
+    }
+
+    private function guardingUsername(Closure $callback): mixed
+    {
+        try {
+            return $callback();
+        } catch (UniqueConstraintViolationException $e) {
+            if (str_contains($e->getMessage(), 'username')) {
+                throw $this->usernameTaken();
+            }
+
+            throw $e;
+        }
+    }
+
+    private function nextAccountNumber(Account $account): string
+    {
+        $config = config('subscribers.account_number');
+        $prefix = (string) $account->setting('subscriber_prefix', $config['prefix']);
+
+        do {
+            $number = $this->sequences->next($account, $config['sequence'], $prefix, $config['padding']);
+        } while (Subscriber::withTrashed()->where('account_id', $account->id)->where('account_number', $number)->exists());
+
+        return $number;
+    }
+
+    private function generateUsername(Account $account, string $number): string
+    {
+        $base = Str::lower(preg_replace('/[^A-Za-z0-9]/', '', $number));
+        $username = $base;
+
+        while (Subscriber::withTrashed()->where('account_id', $account->id)->whereRaw('LOWER(username) = ?', [$username])->exists()) {
+            $username = $base.'-'.Str::lower(Str::random(4));
+        }
+
+        return $username;
+    }
+
+    private function generatePassword(): string
+    {
+        $alphabet = 'abcdefghjkmnpqrstuvwxyz23456789';
+        $password = '';
+
+        for ($i = 0; $i < (int) config('subscribers.password_length'); $i++) {
+            $password .= $alphabet[random_int(0, strlen($alphabet) - 1)];
+        }
+
+        return $password;
+    }
+
+    private function account(): Account
+    {
+        return $this->tenant->account();
+    }
+
+    private function assertOwned(Model $model, Account $account): void
+    {
+        if (! $model->exists || (int) $model->getAttribute('account_id') !== (int) $account->id) {
+            throw (new ModelNotFoundException)->setModel($model::class, [$model->getKey()]);
+        }
+    }
+
+    private function assertStatus(Subscriber $subscriber, array $allowed, string $message): void
+    {
+        if (! in_array($subscriber->status, $allowed, true)) {
+            throw new SubscriberActionException($message);
+        }
+    }
+
+    private function requireText(string $field, string $value, string $message): string
+    {
+        $value = trim($value);
+
+        if ($value === '') {
+            throw ValidationException::withMessages([$field => $message]);
+        }
+
+        if (mb_strlen($value) > 255) {
+            throw ValidationException::withMessages([$field => 'Use 255 characters or fewer.']);
+        }
+
+        return $value;
+    }
+
+    private function parseDate(string $field, mixed $value): CarbonImmutable
+    {
+        if ($value instanceof DateTimeInterface) {
+            return $this->utc($value);
+        }
+
+        try {
+            if (! is_string($value)) {
+                throw new InvalidArgumentException;
+            }
+
+            return $this->utc(CarbonImmutable::parse($value, 'UTC'));
+        } catch (Throwable) {
+            throw ValidationException::withMessages([$field => 'Enter a valid date and time.']);
+        }
+    }
+
+    private function actorId(Subscriber $subscriber): ?int
+    {
+        $user = Auth::guard('web')->user();
+
+        return $user !== null && (int) $user->getAttribute('account_id') === (int) $subscriber->account_id
+            ? (int) $user->getAuthIdentifier()
+            : null;
+    }
+
+    private function snapshot(Subscriber $subscriber, array $fields, bool $original = false): array
+    {
+        $values = [];
+
+        foreach ($fields as $field) {
+            if ($field === 'access_password') {
+                $values[$field] = '[redacted]';
+
+                continue;
+            }
+
+            $value = $original ? $subscriber->getOriginal($field) : $subscriber->getAttribute($field);
+
+            $values[$field] = match (true) {
+                $value instanceof BackedEnum => $value->value,
+                $value instanceof DateTimeInterface => $this->utc($value)->toIso8601String(),
+                default => $value,
+            };
+        }
+
+        return $values;
+    }
+
+    private function timezone(Account $account): string
+    {
+        return $account->timezone ?: config('billing.defaults.timezone');
+    }
+
+    private function now(): CarbonImmutable
+    {
+        return $this->utc(now())->startOfSecond();
+    }
+
+    private function utc(DateTimeInterface $value): CarbonImmutable
+    {
+        return CarbonImmutable::instance($value)->utc();
+    }
+}
