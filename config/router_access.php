@@ -7,7 +7,8 @@ return [
     /*
      * Private networks the platform may reach routers on, such as a
      * management VPN or WireGuard tunnel range. Loopback, link-local and
-     * other reserved ranges stay blocked even when listed here.
+     * other reserved ranges stay blocked even when listed here. Inside the
+     * WireGuard tunnel range, only the workspace's own tunnel addresses work.
      */
     'allowed_networks' => $list((string) env('MIKROTIK_ALLOWED_NETWORKS', '')),
 

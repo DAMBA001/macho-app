@@ -33,7 +33,7 @@ Route::prefix('routers')->name('routers.')->group(function () {
         Route::post('/sync-time', [RouterOperationController::class, 'syncTime'])->middleware(['can:routers.operate', 'throttle:router-operations'])->name('sync-time');
         Route::get('/logs', [RouterOperationController::class, 'logs'])->middleware(['can:routers.view', 'throttle:router-operations'])->name('logs');
         Route::post('/backups', [RouterOperationController::class, 'backup'])->middleware(['can:routers.manage', 'throttle:router-operations'])->name('backups.store');
-        Route::get('/backups/{backup}', [RouterOperationController::class, 'download'])->whereNumber('backup')->middleware(['can:routers.manage', 'reconfirm'])->name('backups.download');
+        Route::get('/backups/{backup}', [RouterOperationController::class, 'download'])->whereNumber('backup')->middleware(['can:routers.manage', 'reconfirm:routers.show'])->name('backups.download');
 
         Route::prefix('compensation')->name('compensation.')->middleware(['can:routers.view', 'can:subscribers.change_expiry'])->group(function () {
             Route::get('/', [RouterCompensationController::class, 'create'])->name('create');

@@ -10,7 +10,9 @@ use App\Services\Staff\StaffMemberService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Redirect;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -62,11 +64,29 @@ class ProfileController extends Controller
      */
     public function destroy(Request $request, StaffMemberService $staff): RedirectResponse
     {
-        $request->validateWithBag('userDeletion', [
-            'password' => ['required', 'current_password'],
-        ]);
-
         $user = $request->user();
+        $key = 'profile-delete:'.$user->getAuthIdentifier();
+        $limit = max(1, (int) config('security.account_deletion.max_attempts', 5));
+
+        if (RateLimiter::tooManyAttempts($key, $limit)) {
+            $minutes = max(1, (int) ceil(RateLimiter::availableIn($key) / 60));
+
+            throw ValidationException::withMessages([
+                'password' => "Too many incorrect passwords. Try again in {$minutes} minute(s).",
+            ])->errorBag('userDeletion');
+        }
+
+        try {
+            $request->validateWithBag('userDeletion', [
+                'password' => ['required', 'string', 'current_password'],
+            ]);
+        } catch (ValidationException $exception) {
+            RateLimiter::hit($key, max(1, (int) config('security.account_deletion.lockout_seconds', 900)));
+
+            throw $exception;
+        }
+
+        RateLimiter::clear($key);
 
         $staff->deleteOwnAccount($user, fn () => Auth::logout());
 

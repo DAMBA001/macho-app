@@ -15,6 +15,22 @@ return [
         'challenge_seconds' => 600,
     ],
 
+    /* Wrong passwords allowed when a user deletes their own account. */
+    'account_deletion' => [
+        'max_attempts' => 5,
+        'lockout_seconds' => 900,
+    ],
+
+    /*
+     * Headers added to web responses that do not set their own.
+     * SAMEORIGIN keeps the captive portal preview frame working.
+     */
+    'headers' => [
+        'X-Frame-Options' => 'SAMEORIGIN',
+        'X-Content-Type-Options' => 'nosniff',
+        'Referrer-Policy' => 'same-origin',
+    ],
+
     /*
      * Sensitive actions that need a recent password confirmation.
      * Route names may use * wildcards. Other modules can add names here

@@ -5,6 +5,7 @@ namespace App\Http\Middleware;
 use App\Services\Security\PasswordConfirmation;
 use Closure;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Route;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -26,12 +27,25 @@ class RequirePasswordConfirmation
 
             if ($landing !== null && ! $request->expectsJson()) {
                 $query = $request->getQueryString();
-                $request->session()->put('url.intended', route($landing).($query ? '?'.$query : ''));
+                $request->session()->put('url.intended', route($landing, $this->landingParameters($request, $landing)).($query ? '?'.$query : ''));
             }
 
             return $response;
         }
 
         return $next($request);
+    }
+
+    /** Carry over the route parameters the landing route shares with this one. */
+    private function landingParameters(Request $request, string $landing): array
+    {
+        $target = Route::getRoutes()->getByName($landing);
+        $current = $request->route();
+
+        if ($target === null || $current === null) {
+            return [];
+        }
+
+        return array_intersect_key($current->parameters(), array_flip($target->parameterNames()));
     }
 }

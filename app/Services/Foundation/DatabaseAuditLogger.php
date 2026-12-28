@@ -13,7 +13,7 @@ use Illuminate\Support\Str;
 
 class DatabaseAuditLogger implements AuditLogger
 {
-    private const SECRET_PATTERN = '/password|secret|token|credential|recovery_codes|private_key|api_key|(^|_)(pin|otp)($|_)/i';
+    private const SECRET_PATTERN = '/password|passwd|secret|token|credential|recovery_codes|private_key|api_key|voucher_code|authorization|callback_key|(^|_)(pin|otp)($|_)/i';
 
     public function __construct(private readonly TenantContext $tenant) {}
 
@@ -22,9 +22,15 @@ class DatabaseAuditLogger implements AuditLogger
         $user = Auth::guard('web')->user();
         $request = app()->runningInConsole() ? null : app(Request::class);
         $hidden = $subject?->getHidden() ?? [];
+        $accountId = $subject?->getAttribute('account_id') ?? $this->tenant->require();
+
+        // A staff member signed in to another workspace did not act for this one.
+        if ($user !== null && (int) $user->getAttribute('account_id') !== (int) $accountId) {
+            $user = null;
+        }
 
         AuditLog::query()->create([
-            'account_id' => $subject?->getAttribute('account_id') ?? $this->tenant->require(),
+            'account_id' => $accountId,
             'user_id' => $user?->getAuthIdentifier(),
             'source' => $source ?? ($user ? AuditSource::User : AuditSource::System),
             'action' => $action,
