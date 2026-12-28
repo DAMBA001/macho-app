@@ -11,9 +11,11 @@ use App\Providers\Modules\InvoicingServiceProvider;
 use App\Providers\Modules\MessagingServiceProvider;
 use App\Providers\Modules\NetworkServiceProvider;
 use App\Providers\Modules\OperationsServiceProvider;
+use App\Providers\Modules\PackagesServiceProvider;
 use App\Providers\Modules\PaymentsServiceProvider;
 use App\Providers\Modules\PortalServiceProvider;
 use App\Providers\Modules\ReportingServiceProvider;
+use App\Providers\Modules\StaffServiceProvider;
 use App\Providers\Modules\SubscribersServiceProvider;
 use App\Providers\Modules\WorkspaceServiceProvider;
 
@@ -23,6 +25,8 @@ return [
     BillingServiceProvider::class,
     FoundationServiceProvider::class,
     WorkspaceServiceProvider::class,
+    StaffServiceProvider::class,
+    PackagesServiceProvider::class,
     SubscribersServiceProvider::class,
     NetworkServiceProvider::class,
     PaymentsServiceProvider::class,

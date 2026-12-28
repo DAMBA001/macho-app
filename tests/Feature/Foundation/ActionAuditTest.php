@@ -40,6 +40,7 @@ class ActionAuditTest extends TestCase
             'name' => 'Amina', 'email' => 'amina@example.com', 'role' => 'viewer', 'password' => 'temporary-password',
         ])->assertRedirect();
         $member = User::query()->where('email', 'amina@example.com')->sole();
+        $this->assertTrue($member->hasVerifiedEmail());
 
         $created = $this->entry('staff.created');
         $this->assertSame($account->id, $created->account_id);

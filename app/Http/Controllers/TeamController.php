@@ -49,14 +49,13 @@ class TeamController extends Controller
 
         abort_unless($permissions->canAssignRole($actor, $validated['role']), 403);
 
-        User::create([
+        (new User([
             'account_id' => $actor->account_id,
             'name' => $validated['name'],
             'email' => $validated['email'],
             'role' => $validated['role'],
             'password' => $validated['password'],
-            'email_verified_at' => now(),
-        ]);
+        ]))->forceFill(['email_verified_at' => now()])->save();
 
         return back()->with('success', 'Team member added successfully.');
     }

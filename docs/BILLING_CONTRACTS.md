@@ -24,7 +24,7 @@ New models use `BelongsToAccount`. Queries return only the active account's rows
 - Public pages such as the captive portal and customer portal call `TenantContext::set($account)` after resolving the account.
 - Services accept models and act for the active account. They do not take an account argument.
 
-The older monitoring models are not scoped yet.
+The monitoring models use `BelongsToAccount` too. In tests, set a tenant with `app(TenantContext::class)->set($account)` before querying them outside a request. Older tests use `Tests\Concerns\BypassesTenancyOutsideRequests`.
 
 ## Permissions
 
@@ -35,7 +35,7 @@ Route::post('/subscribers', …)->middleware('can:subscribers.create');
 $this->authorize(Permission::PaymentsReverse->value);
 ```
 
-Unknown roles and inactive users have no permissions. `RolePermissionService` still governs the existing monitoring screens.
+Unknown roles and inactive users have no permissions. `RolePermissionService` applies the same roles to the existing monitoring screens.
 
 ## Contracts
 
@@ -79,15 +79,20 @@ Events in `app/Events` are dispatched after the database transaction commits.
 
 | File | Use |
 | --- | --- |
-| `routes/modules/<module>.php` | Staff console routes, behind `auth` and `verified` |
+| `routes/modules/<module>.php` | Staff console routes, behind `auth`, `verified` and `EnsureActiveSubscription` |
 | `routes/public/hotspot.php` | Captive portal |
 | `routes/public/portal.php` | Customer portal |
 | `routes/public/network.php` | Router setup script download |
+| `routes/public/staff.php` | Staff invitation acceptance |
 | `routes/public/api-callbacks.php` | Payment and messaging callbacks |
 | `routes/public/api-network.php` | RADIUS bridge endpoints |
 | `routes/public/api-developer.php` | Public REST API |
 
 Put controllers in `app/Http/Controllers/<Module>/`, services in `app/Services/<Module>/`, views in `resources/views/<module>/` and tests in `tests/Feature/<Module>/`.
+
+Protect sensitive actions with the `reconfirm` middleware. See `docs/ACCOUNT_SECURITY.md`.
+
+Record audit entries for new module actions with `AuditLogger`.
 
 ## Queues
 

@@ -6,6 +6,8 @@ use Illuminate\Support\Facades\Route;
 Route::middleware(['auth', 'verified', EnsureActiveSubscription::class])->group(function () {
     require __DIR__.'/modules/foundation.php';
     require __DIR__.'/modules/workspace.php';
+    require __DIR__.'/modules/staff.php';
+    require __DIR__.'/modules/packages.php';
     require __DIR__.'/modules/subscribers.php';
     require __DIR__.'/modules/network.php';
     require __DIR__.'/modules/payments.php';
@@ -21,3 +23,4 @@ Route::middleware(['auth', 'verified', EnsureActiveSubscription::class])->group(
 require __DIR__.'/public/hotspot.php';
 require __DIR__.'/public/portal.php';
 require __DIR__.'/public/network.php';
+require __DIR__.'/public/staff.php';
