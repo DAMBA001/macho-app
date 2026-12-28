@@ -23,6 +23,20 @@ class PaymentFactory extends Factory
         ];
     }
 
+    public function simulated(): static
+    {
+        return $this->state([
+            'provider' => 'simulator',
+            'method' => PaymentMethod::MobileMoney,
+            'payer_phone' => '+256700123456',
+        ]);
+    }
+
+    public function failed(): static
+    {
+        return $this->state(['status' => PaymentStatus::Failed, 'failure_reason' => 'Declined']);
+    }
+
     public function confirmed(): static
     {
         return $this->state(['status' => PaymentStatus::Confirmed, 'confirmed_at' => now()]);

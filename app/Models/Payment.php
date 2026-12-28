@@ -72,7 +72,7 @@ class Payment extends Model
 
     public function subscriber(): BelongsTo
     {
-        return $this->belongsTo(Subscriber::class, 'subscriber_id');
+        return $this->belongsTo(Subscriber::class, 'subscriber_id')->withTrashed();
     }
 
     public function package(): BelongsTo
@@ -120,5 +120,25 @@ class Payment extends Model
     public function amount(): Money
     {
         return new Money($this->amount_minor, $this->currency);
+    }
+
+    public function isPending(): bool
+    {
+        return $this->status === PaymentStatus::Pending;
+    }
+
+    public function isManual(): bool
+    {
+        return $this->provider === 'manual';
+    }
+
+    public function isSimulated(): bool
+    {
+        return $this->provider === 'simulator';
+    }
+
+    public function isInvoicePayment(): bool
+    {
+        return $this->purpose === PaymentPurpose::Invoice || $this->invoice_id !== null;
     }
 }
