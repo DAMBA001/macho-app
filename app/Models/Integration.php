@@ -25,6 +25,7 @@ class Integration extends Model
 
     protected $hidden = [
         'credentials',
+        'callback_key',
     ];
 
     protected $attributes = [

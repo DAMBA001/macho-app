@@ -7,7 +7,8 @@ use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Applies password re-confirmation to the routes listed in config/security.php.
+ * Applies password re-confirmation to the routes listed in config/security.php
+ * and adds the default security headers to web responses.
  */
 class ProtectSensitiveRoutes
 {
@@ -17,10 +18,16 @@ class ProtectSensitiveRoutes
     {
         $routes = config('security.reconfirm.routes', []);
 
-        if ($routes !== [] && $request->routeIs(...$routes)) {
-            return $this->reconfirm->handle($request, $next);
+        $response = $routes !== [] && $request->routeIs(...$routes)
+            ? $this->reconfirm->handle($request, $next)
+            : $next($request);
+
+        foreach ((array) config('security.headers', []) as $name => $value) {
+            if (filled($value) && ! $response->headers->has($name)) {
+                $response->headers->set($name, (string) $value);
+            }
         }
 
-        return $next($request);
+        return $response;
     }
 }

@@ -50,7 +50,11 @@ class MikrotikScannerService
     private function executeScanner(MikrotikDevice $device, string $mode, string $password): array
     {
         try {
-            $address = $this->endpoints->validate((string) $device->host, (int) $device->ssh_port);
+            $address = $this->endpoints->validate(
+                (string) $device->host,
+                (int) $device->ssh_port,
+                $device->account_id === null ? null : (int) $device->account_id,
+            );
         } catch (InvalidArgumentException $exception) {
             return $this->diagnosticFailure(
                 'endpoint_not_allowed',

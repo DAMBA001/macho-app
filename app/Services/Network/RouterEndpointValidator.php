@@ -2,6 +2,8 @@
 
 namespace App\Services\Network;
 
+use App\Models\RouterConnection;
+use App\Tenancy\TenantContext;
 use Closure;
 use InvalidArgumentException;
 
@@ -17,7 +19,10 @@ class RouterEndpointValidator
         '169.254.0.0/16',
         '192.0.0.0/24',
         '192.0.2.0/24',
+        '192.31.196.0/24',
+        '192.52.193.0/24',
         '192.88.99.0/24',
+        '192.175.48.0/24',
         '198.18.0.0/15',
         '198.51.100.0/24',
         '203.0.113.0/24',
@@ -32,6 +37,7 @@ class RouterEndpointValidator
         '2001::/23',
         '2001:db8::/32',
         '2002::/16',
+        '3fff::/20',
         'fe80::/10',
         'fec0::/10',
         'ff00::/8',
@@ -48,6 +54,9 @@ class RouterEndpointValidator
 
     private const BLOCKED_SUFFIXES = ['localhost', 'local', 'internal', 'localdomain', 'home.arpa', 'lan', 'intranet'];
 
+    /** Account whose tunnel addresses may be used, when it differs from the active one. */
+    private ?int $accountId = null;
+
     /** @return array<string, list<mixed>> */
     public function rules(string $hostField = 'host', string $portField = 'ssh_port'): array
     {
@@ -62,11 +71,16 @@ class RouterEndpointValidator
      *
      * @throws InvalidArgumentException
      */
-    public function validate(string $host, int $port): string
+    public function validate(string $host, int $port, ?int $accountId = null): string
     {
         $this->validatePort($port);
+        $this->accountId = $accountId;
 
-        return $this->resolveHost($host);
+        try {
+            return $this->resolveHost($host);
+        } finally {
+            $this->accountId = null;
+        }
     }
 
     /**
@@ -176,6 +190,8 @@ class RouterEndpointValidator
 
         if ($this->inAny($binary, self::PRIVATE_NETWORKS)) {
             if ($this->inAny($binary, (array) config('router_access.allowed_networks', []))) {
+                $this->assertTunnelAddressOwned($binary);
+
                 return;
             }
 
@@ -184,6 +200,44 @@ class RouterEndpointValidator
 
         if (strlen($binary) === 16 && ! $this->inNetwork($binary, '2000::/3')) {
             throw new InvalidArgumentException('This router address is not allowed.');
+        }
+    }
+
+    /**
+     * The WireGuard tunnel range is shared by every workspace. Inside it,
+     * only a tunnel address assigned to one of this workspace's routers is allowed.
+     */
+    private function assertTunnelAddressOwned(string $binary): void
+    {
+        if (strlen($binary) !== 4) {
+            return;
+        }
+
+        $address = (string) inet_ntop($binary);
+        $tunnels = app(TunnelAddressAllocator::class);
+
+        try {
+            $network = $tunnels->network();
+        } catch (NetworkException) {
+            return;
+        }
+
+        if (! $network->contains($address)) {
+            return;
+        }
+
+        $tenant = app(TenantContext::class);
+        $accountId = $this->accountId ?? $tenant->id();
+
+        $owned = $accountId !== null
+            && $tunnels->isRouterAddress($address)
+            && $tenant->runAs($accountId, fn () => RouterConnection::query()
+                ->where('account_id', $accountId)
+                ->where('tunnel_ip', $address)
+                ->exists());
+
+        if (! $owned) {
+            throw new InvalidArgumentException('Use the tunnel address of one of your own connected routers.');
         }
     }
 

@@ -25,7 +25,7 @@ class AuditEntryPresenter
 {
     public const REDACTED = '[redacted]';
 
-    private const SECRET_PATTERN = '/password|passwd|secret|token|credential|recovery_codes|private_key|api_key|voucher_code|authorization|(^|_)(pin|otp|hash)($|_)/i';
+    private const SECRET_PATTERN = '/password|passwd|secret|token|credential|recovery_codes|private_key|api_key|voucher_code|authorization|callback_key|(^|_)(pin|otp|hash)($|_)/i';
 
     private const LABELS = [
         'MikrotikDevice' => 'Router',
