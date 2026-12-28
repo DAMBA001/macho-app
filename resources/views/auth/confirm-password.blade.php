@@ -1,6 +1,6 @@
 <x-guest-layout>
     <div class="mb-4 text-sm text-gray-600">
-        {{ __('This is a secure area of the application. Please confirm your password before continuing.') }}
+        Confirm your password to continue. You will not be asked again for {{ intdiv((int) config('security.reconfirm.timeout'), 60) }} minutes.
     </div>
 
     <form method="POST" action="{{ route('password.confirm') }}">
@@ -13,7 +13,7 @@
             <x-text-input id="password" class="block mt-1 w-full"
                             type="password"
                             name="password"
-                            required autocomplete="current-password" />
+                            required autofocus autocomplete="current-password" />
 
             <x-input-error :messages="$errors->get('password')" class="mt-2" />
         </div>

@@ -17,7 +17,8 @@ class PublicLandingPageTest extends TestCase
             ->assertSee('MikroTik and AP chain monitoring for small ISPs')
             ->assertSee('Detect offline APs, monitor gateway health')
             ->assertSee('Read-only by design')
-            ->assertSee('demo@macho.test')
+            ->assertDontSee('demo@macho.test')
+            ->assertDontSee('Try demo account')
             ->assertSee(route('login'), false)
             ->assertSee(route('register'), false);
     }

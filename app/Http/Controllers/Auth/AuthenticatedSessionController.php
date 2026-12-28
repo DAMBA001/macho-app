@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\LoginRequest;
+use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -24,11 +25,31 @@ class AuthenticatedSessionController extends Controller
      */
     public function store(LoginRequest $request): RedirectResponse
     {
-        $request->authenticate();
+        $user = $request->validateCredentials();
+        $remember = $request->boolean('remember');
 
-        $request->session()->regenerate();
+        if ($user->hasTwoFactorEnabled()) {
+            $request->session()->regenerate();
+            $request->session()->put(TwoFactorChallengeController::SESSION_KEY, [
+                'id' => $user->getKey(),
+                'remember' => $remember,
+                'expires_at' => now()->getTimestamp() + config('security.two_factor.challenge_seconds'),
+                'fingerprint' => hash('sha256', $user->getAuthPassword()),
+            ]);
+
+            return redirect()->route('two-factor.challenge');
+        }
+
+        self::completeLogin($request, $user, $remember);
 
         return redirect()->intended(route('dashboard', absolute: false));
+    }
+
+    public static function completeLogin(Request $request, User $user, bool $remember): void
+    {
+        Auth::guard('web')->login($user, $remember);
+        $request->session()->regenerate();
+        $user->recordLogin();
     }
 
     /**
