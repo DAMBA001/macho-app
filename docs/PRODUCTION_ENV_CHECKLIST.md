@@ -64,22 +64,24 @@ REDIS_PASSWORD=null
 REDIS_PORT=6379
 ```
 
-## Mail Placeholders
+## Platform Email
 
-External provider credentials are optional for this MVP and must not be committed.
+Email verification and password resets need a working SMTP provider. Do not commit credentials.
 
 ```dotenv
-MAIL_MAILER=log
-MAIL_HOST=127.0.0.1
-MAIL_PORT=2525
-MAIL_USERNAME=null
-MAIL_PASSWORD=null
-MAIL_ENCRYPTION=null
+MAIL_MAILER=smtp
+MAIL_SCHEME=smtp
+MAIL_HOST=smtp.your-provider.example
+MAIL_PORT=587
+MAIL_USERNAME=your-smtp-username
+MAIL_PASSWORD=your-smtp-password
+MAIL_TIMEOUT=10
 MAIL_FROM_ADDRESS=no-reply@your-domain.example
 MAIL_FROM_NAME="${APP_NAME}"
+MAIL_REPLY_TO_ADDRESS=support@your-domain.example
 ```
 
-Use `MAIL_MAILER=log` until a real provider has been reviewed and configured outside Git.
+Use `MAIL_SCHEME=smtps` with port 465 if your provider requires implicit TLS. Verify with `php artisan macho:mail-check --to=you@your-domain`. See [ACCOUNT_SECURITY.md](ACCOUNT_SECURITY.md).
 
 ## MACHO APP / MikroTik Values
 

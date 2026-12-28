@@ -26,6 +26,10 @@ class DemoDataSeeder extends Seeder
 
     public function run(): void
     {
+        if (app()->environment('production')) {
+            throw new \RuntimeException('Refusing to seed demo data in production.');
+        }
+
         $this->call(PlanSeeder::class);
 
         $account = $this->account();
@@ -126,16 +130,19 @@ class DemoDataSeeder extends Seeder
 
     private function owner(Account $account): User
     {
-        return User::updateOrCreate(
+        $owner = User::updateOrCreate(
             ['email' => self::DEMO_EMAIL],
             [
                 'account_id' => $account->id,
                 'name' => 'Demo Owner',
                 'password' => Hash::make('password'),
                 'role' => 'owner',
-                'email_verified_at' => now(),
             ]
         );
+
+        $owner->forceFill(['email_verified_at' => $owner->email_verified_at ?? now()])->save();
+
+        return $owner;
     }
 
     private function siteAndGateway(Account $account, string $siteName, string $location, string $gatewayName, string $host): array

@@ -77,7 +77,7 @@ MACHO APP includes a local/sandbox demo account command:
 php artisan macho:seed-demo
 ```
 
-Do not seed demo data on production unless you are intentionally preparing a sandbox or sales demo environment. The demo account uses fictional data and a known password for easy walkthroughs.
+The demo account uses fictional data and a known password for easy walkthroughs. Seeding it and signing in with it are refused when `APP_ENV=production`.
 
 To remove only the demo account in non-production:
 

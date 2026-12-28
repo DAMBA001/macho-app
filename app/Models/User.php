@@ -4,12 +4,13 @@ namespace App\Models;
 
 use App\Enums\Permission;
 use App\Enums\Role;
+use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
-class User extends Authenticatable
+class User extends Authenticatable implements MustVerifyEmail
 {
     use HasFactory, Notifiable;
 
@@ -102,5 +103,13 @@ class User extends Authenticatable
     public function recordLogin(): void
     {
         $this->update(['last_login_at' => now()]);
+    }
+
+    /**
+     * Whether this user has finished setting up two-factor authentication.
+     */
+    public function hasTwoFactorEnabled(): bool
+    {
+        return $this->two_factor_secret !== null && $this->two_factor_confirmed_at !== null;
     }
 }

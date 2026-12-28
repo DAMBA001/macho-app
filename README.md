@@ -12,7 +12,7 @@ New owner/admin accounts can follow `/setup`: create a site, add a dedicated rea
 
 ## Current Features
 
-- Breeze authentication with account/team scoping.
+- Breeze authentication with account/team scoping, email verification and two-factor authentication ([details](docs/ACCOUNT_SECURITY.md)).
 - Sites and MikroTik gateway management.
 - Mock Scan for APs for local development.
 - Real read-only MikroTik scanner foundation.

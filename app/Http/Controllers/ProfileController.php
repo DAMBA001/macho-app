@@ -3,11 +3,15 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\ProfileUpdateRequest;
+use App\Services\Security\PasswordConfirmation;
+use App\Services\Security\PlatformMail;
+use App\Services\Security\SecurityAudit;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Redirect;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\Response;
 
 class ProfileController extends Controller
 {
@@ -24,15 +28,29 @@ class ProfileController extends Controller
     /**
      * Update the user's profile information.
      */
-    public function update(ProfileUpdateRequest $request): RedirectResponse
+    public function update(ProfileUpdateRequest $request, PasswordConfirmation $confirmation, PlatformMail $mail, SecurityAudit $audit): Response
     {
-        $request->user()->fill($request->validated());
+        $user = $request->user();
+        $previousEmail = $user->email;
+        $emailChanged = $request->validated('email') !== $previousEmail;
 
-        if ($request->user()->isDirty('email')) {
-            $request->user()->email_verified_at = null;
+        if ($emailChanged && ! $confirmation->isConfirmed($request)) {
+            return $confirmation->challenge($request);
         }
 
-        $request->user()->save();
+        $user->fill($request->validated());
+
+        if ($emailChanged) {
+            $user->email_verified_at = null;
+        }
+
+        $user->save();
+
+        if ($emailChanged) {
+            $audit->record($user, 'auth.email_changed', ['from' => $previousEmail, 'to' => $user->email]);
+            $mail->attempt(fn () => $user->sendEmailVerificationNotification());
+            $mail->notifySecurityChange($user, 'Your email address was changed', "The email address on your account was changed to {$user->email}.", $previousEmail);
+        }
 
         return Redirect::route('profile.edit')->with('status', 'profile-updated');
     }

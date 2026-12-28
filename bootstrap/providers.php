@@ -1,5 +1,6 @@
 <?php
 
+use App\Providers\AccountSecurityServiceProvider;
 use App\Providers\AppServiceProvider;
 use App\Providers\BillingServiceProvider;
 use App\Providers\Modules\DeveloperServiceProvider;
@@ -17,6 +18,7 @@ use App\Providers\Modules\WorkspaceServiceProvider;
 
 return [
     AppServiceProvider::class,
+    AccountSecurityServiceProvider::class,
     BillingServiceProvider::class,
     FoundationServiceProvider::class,
     WorkspaceServiceProvider::class,
