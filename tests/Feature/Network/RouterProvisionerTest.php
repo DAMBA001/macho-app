@@ -270,6 +270,46 @@ class RouterProvisionerTest extends TestCase
         $this->assertSame('10.10.2.2-10.10.3.254', $pools['macho-hotspot']);
     }
 
+    public function test_hotspot_template_allows_the_captive_portal_in_the_walled_garden(): void
+    {
+        config(['hotspot.portal_url' => 'https://portal.example.com']);
+        [, $account, , $router] = $this->isp();
+        $this->tenant($account);
+        $connection = $this->connect($router);
+
+        $operation = $this->provisioner()->configureServices($connection, ['hotspot'], ['ether2']);
+        $this->assertSame(RouterOperationStatus::Succeeded, $operation->status);
+
+        $commands = collect($this->client()->commands);
+        $http = $commands->firstWhere('command', '/ip/hotspot/walled-garden/add')['arguments'];
+        $this->assertSame('portal.example.com', $http['dst-host']);
+        $this->assertSame('allow', $http['action']);
+        $this->assertSame('macho-hotspot', $http['server']);
+
+        $ip = $commands->firstWhere('command', '/ip/hotspot/walled-garden/ip/add')['arguments'];
+        $this->assertSame('portal.example.com', $ip['dst-host']);
+        $this->assertSame('accept', $ip['action']);
+        $this->assertSame(443, $ip['dst-port']);
+
+        config(['hotspot.portal_url' => null, 'app.url' => 'http://203.0.113.10:8000']);
+        $this->client()->commands = [];
+        $this->provisioner()->configureServices($connection->fresh(), ['hotspot'], ['ether2']);
+        $ip = collect($this->client()->commands)->firstWhere('command', '/ip/hotspot/walled-garden/ip/add')['arguments'];
+        $this->assertSame('203.0.113.10', $ip['dst-address']);
+        $this->assertSame(8000, $ip['dst-port']);
+    }
+
+    public function test_pppoe_template_leaves_the_walled_garden_alone(): void
+    {
+        [, $account, , $router] = $this->isp();
+        $this->tenant($account);
+        $connection = $this->connect($router);
+
+        $this->provisioner()->configureServices($connection, ['pppoe'], ['ether2']);
+
+        $this->assertNotContains('/ip/hotspot/walled-garden/add', $this->client()->executed());
+    }
+
     public function test_invalid_service_requests_are_rejected(): void
     {
         [, $account, , $router] = $this->isp();
