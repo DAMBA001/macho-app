@@ -1,0 +1,1 @@
+<x-ui.status-badge class="whitespace-nowrap" :status="match ($status) { 'suspended', 'cancelled' => 'failed', 'trial' => 'pending', default => $status }">{{ ucfirst((string) $status) }}</x-ui.status-badge>

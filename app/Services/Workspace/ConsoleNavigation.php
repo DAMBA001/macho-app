@@ -95,7 +95,7 @@ class ConsoleNavigation
                 continue;
             }
 
-            if ($route === 'workspace.settings' && $user->account_id === null) {
+            if (in_array($route, ['workspace.settings', 'getting-started.index'], true) && $user->account_id === null) {
                 continue;
             }
 
