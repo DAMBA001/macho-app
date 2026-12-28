@@ -162,7 +162,7 @@
                     <summary class="cursor-pointer text-lg font-black text-slate-950">Role permissions</summary>
                     <p class="mt-1 text-sm text-gray-600">What each role is allowed to do in this account.</p>
 
-                    <div class="macho-table mt-4 overflow-x-auto">
+                    <div class="macho-table macho-table-stacked macho-table-matrix mt-4 overflow-x-auto">
                         <table class="w-full whitespace-nowrap text-sm">
                             <thead>
                             <tr class="border-b">
@@ -182,7 +182,7 @@
                                 @foreach ($groupPermissions as $permission)
                                     @php($isRevenue = $permission === \App\Enums\Permission::RevenueView)
                                     <tr @class(['border-b', 'bg-emerald-50' => $isRevenue]) data-permission="{{ $permission->value }}">
-                                        <td class="py-2 pr-4 text-gray-800">
+                                        <td data-label="Permission" class="py-2 pr-4 text-gray-800">
                                             @if ($isRevenue)
                                                 <span class="font-bold">View revenue figures</span>
                                                 <span class="block text-xs text-gray-600">Revenue totals across the account (revenue.view)</span>
@@ -191,11 +191,11 @@
                                             @endif
                                         </td>
                                         @foreach ($allRoles as $role)
-                                            <td class="py-2 px-2 text-center">
+                                            <td data-label="{{ ucfirst($role->value) }}" class="py-2 px-2 text-center">
                                                 @if ($role->allows($permission))
                                                     <span class="font-bold text-green-700" aria-label="Allowed">&#10003;</span>
                                                 @else
-                                                    <span class="text-gray-300" aria-label="Not allowed">&ndash;</span>
+                                                    <span class="text-gray-500" aria-label="Not allowed">&ndash;</span>
                                                 @endif
                                             </td>
                                         @endforeach

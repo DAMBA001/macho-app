@@ -5,8 +5,8 @@
     @if ($rows === [])
         <x-ui.empty-state :label="$title" :title="$empty" message="Payments received in this date range will appear here." />
     @else
-        <div class="macho-table">
-            <table class="w-full" style="min-width: 0;">
+        <div class="macho-table macho-table-stacked">
+            <table class="w-full">
                 <thead>
                     <tr>
                         <th>{{ $heading }}</th>
@@ -17,7 +17,7 @@
                 <tbody>
                     @foreach ($rows as $row)
                         <tr>
-                            <td>
+                            <td data-label="{{ $heading }}">
                                 <div class="min-w-0 w-full">
                                     <span class="font-semibold text-slate-900">{{ $row['name'] ?? $row['label'] }}</span>
                                     @if ($row['archived'] ?? false)
@@ -28,8 +28,8 @@
                                     </div>
                                 </div>
                             </td>
-                            <td class="text-right">{{ number_format($row['payments']) }}</td>
-                            <td class="whitespace-nowrap text-right font-semibold {{ $row['total']->minor < 0 ? 'text-red-600' : '' }}">{{ $row['total']->format() }}</td>
+                            <td data-label="Payments" class="text-right">{{ number_format($row['payments']) }}</td>
+                            <td data-label="Revenue" class="whitespace-nowrap text-right font-semibold {{ $row['total']->minor < 0 ? 'text-red-600' : '' }}">{{ $row['total']->format() }}</td>
                         </tr>
                     @endforeach
                 </tbody>

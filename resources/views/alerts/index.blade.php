@@ -142,11 +142,11 @@
             <div class="macho-card overflow-hidden">
                 <div class="p-6">
                     @if ($alerts->count() === 0)
-                        <x-ui.empty-state
+                        <x-ui.empty-state label="Alerts"
                             title="No alerts yet"
                             message="Important fault detected, scan failed, gateway offline, free scan blocked, monitoring scan failed, and plan limit reached alerts will appear here in-app." />
                     @else
-                        <div class="macho-table overflow-x-auto">
+                        <div class="macho-table macho-table-stacked overflow-x-auto">
                             <table class="min-w-full text-sm">
                                 <thead class="bg-slate-50">
                                 <tr class="border-b">
@@ -166,7 +166,7 @@
                                 <tbody>
                                 @foreach ($alerts as $alert)
                                     <tr class="border-b {{ ! $alert->read_at && $alert->severity === 'critical' ? 'bg-red-50/70' : (! $alert->read_at ? 'bg-cyan-50/40' : '') }}">
-                                        <td class="py-3">
+                                        <td data-label="Status" class="py-3">
                                             @if ($alert->read_at)
                                                 <x-ui.status-badge status="read" />
                                             @else
@@ -174,7 +174,7 @@
                                             @endif
                                         </td>
 
-                                        <td class="py-3">
+                                        <td data-label="Severity" class="py-3">
                                             @if ($alert->severity === 'critical')
                                                 <x-ui.severity-badge severity="critical" />
                                             @elseif ($alert->severity === 'warning')
@@ -184,14 +184,14 @@
                                             @endif
                                         </td>
 
-                                        <td class="py-3 text-slate-600">{{ $eventTypeLabels[$alert->event_type] ?? ucfirst(str_replace('_', ' ', $alert->event_type)) }}</td>
-                                        <td class="py-3 font-semibold">{{ $alert->title }}</td>
-                                        <td class="py-3">{{ $alert->message }}</td>
-                                        <td class="py-3">{{ $alert->site?->name ?? 'N/A' }}</td>
-                                        <td class="py-3">{{ $alert->mikrotikDevice?->name ?? 'N/A' }}</td>
-                                        <td class="py-3">{{ $alert->related_type ? $alert->related_type . ' #' . $alert->related_id : 'N/A' }}</td>
-                                        <td class="py-3">{{ $alert->created_at->diffForHumans() }}</td>
-                                        <td class="py-3 text-right">
+                                        <td data-label="Escalation type" class="py-3 text-slate-600">{{ $eventTypeLabels[$alert->event_type] ?? ucfirst(str_replace('_', ' ', $alert->event_type)) }}</td>
+                                        <td data-label="Title" class="py-3 font-semibold">{{ $alert->title }}</td>
+                                        <td data-label="Message" class="py-3">{{ $alert->message }}</td>
+                                        <td data-label="Site" class="py-3">{{ $alert->site?->name ?? 'N/A' }}</td>
+                                        <td data-label="MikroTik" class="py-3">{{ $alert->mikrotikDevice?->name ?? 'N/A' }}</td>
+                                        <td data-label="Related" class="py-3">{{ $alert->related_type ? $alert->related_type . ' #' . $alert->related_id : 'N/A' }}</td>
+                                        <td data-label="Created" class="py-3">{{ $alert->created_at->diffForHumans() }}</td>
+                                        <td data-label="Action" class="py-3 text-right">
                                             <div class="macho-table-actions">
                                                 @if ($alert->related_type === 'NetworkFaultEvent' && $alert->site)
                                                     <a href="{{ route('sites.show', $alert->site) }}#fault-alerts"

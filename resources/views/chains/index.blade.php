@@ -47,18 +47,18 @@
                 <div class="p-6">
                     @if ($chains->count() === 0)
                         @if ($canRunOperationalActions)
-                            <x-ui.empty-state
+                            <x-ui.empty-state label="Chains"
                                 title="No chains yet"
                                 message="Confirm APs from a scan result, then create a chain in upstream/downstream order for Fault Check."
                                 action="Open Guided Setup"
                                 :href="route('setup.index')" />
                         @else
-                            <x-ui.empty-state
+                            <x-ui.empty-state label="Chains"
                                 title="No chains yet"
                                 message="Confirm APs from a scan result, then ask an operator to create the first path." />
                         @endif
                     @else
-                        <div class="macho-table overflow-x-auto">
+                        <div class="macho-table macho-table-stacked overflow-x-auto">
                             <table class="min-w-full text-sm">
                                 <thead class="bg-slate-50">
                                 <tr class="border-b">
@@ -74,24 +74,24 @@
                                 <tbody>
                                 @foreach ($chains as $chain)
                                     <tr class="border-b">
-                                        <td class="py-3 font-semibold">{{ $chain->name }}</td>
+                                        <td data-label="Chain" class="py-3 font-semibold">{{ $chain->name }}</td>
 
-                                        <td class="py-3">
+                                        <td data-label="Site" class="py-3">
                                             <a href="{{ route('sites.show', $chain->site) }}"
                                                class="text-indigo-600 hover:text-indigo-800 font-semibold">
                                                 {{ $chain->site?->name ?? 'N/A' }}
                                             </a>
                                         </td>
 
-                                        <td class="py-3">{{ $chain->mikrotikDevice?->name ?? 'N/A' }}</td>
+                                        <td data-label="Source MikroTik" class="py-3">{{ $chain->mikrotikDevice?->name ?? 'N/A' }}</td>
 
-                                        <td class="py-3">{{ $chain->nodes_count }}</td>
+                                        <td data-label="APs" class="py-3">{{ $chain->nodes_count }}</td>
 
-                                        <td class="py-3">
+                                        <td data-label="Status" class="py-3">
                                             <x-ui.status-badge :status="$chain->status" />
                                         </td>
 
-                                        <td class="py-3 text-right">
+                                        <td data-label="Actions" class="py-3 text-right">
                                             <div class="flex justify-end gap-3">
                                                 <a href="{{ route('chains.show', $chain) }}"
                                                    class="text-indigo-600 hover:text-indigo-800 font-semibold">

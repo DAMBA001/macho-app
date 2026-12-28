@@ -30,7 +30,7 @@
                 @if ($routers->isEmpty())
                     <x-ui.empty-state label="Routers" title="No routers yet" message="Add a MikroTik router to start connecting subscribers." />
                 @else
-                    <div class="macho-table overflow-x-auto">
+                    <div class="macho-table macho-table-stacked overflow-x-auto">
                         <table class="w-full text-sm">
                             <thead class="bg-slate-50">
                                 <tr class="border-b">
@@ -46,22 +46,22 @@
                                 @foreach ($routers as $router)
                                     @php $connection = $router->routerConnection; @endphp
                                     <tr class="border-b hover:bg-slate-50">
-                                        <td class="px-3 py-3">
+                                        <td data-label="Router" class="px-3 py-3">
                                             <a href="{{ route('routers.show', $router) }}" class="macho-inline-link">{{ $router->name }}</a>
                                             <p class="text-xs text-slate-500">{{ $router->site?->name }} · {{ $router->host }}</p>
                                         </td>
-                                        <td class="px-3 py-3">
+                                        <td data-label="Identity" class="px-3 py-3">
                                             {{ $router->router_identity ?: 'Unknown' }}
                                             @if ($router->routeros_version)
                                                 <p class="text-xs text-slate-500">RouterOS {{ $router->routeros_version }}</p>
                                             @endif
                                         </td>
-                                        <td class="px-3 py-3">@include('network.partials.status', ['connection' => $connection])</td>
-                                        <td class="px-3 py-3">{{ $connection ? ($connection->mode->value === 'managed' ? 'Managed' : 'Read-only') : '—' }}</td>
-                                        <td class="px-3 py-3">
+                                        <td data-label="Connection" class="px-3 py-3">@include('network.partials.status', ['connection' => $connection])</td>
+                                        <td data-label="Mode" class="px-3 py-3">{{ $connection ? ($connection->mode->value === 'managed' ? 'Managed' : 'Read-only') : '—' }}</td>
+                                        <td data-label="Services" class="px-3 py-3">
                                             {{ collect([$connection?->pppoe_enabled ? 'PPPoE' : null, $connection?->hotspot_enabled ? 'Hotspot' : null])->filter()->implode(', ') ?: '—' }}
                                         </td>
-                                        <td class="px-3 py-3 text-right">
+                                        <td data-label="Actions" class="px-3 py-3 text-right">
                                             <a href="{{ route('routers.show', $router) }}" class="macho-inline-link">Open</a>
                                         </td>
                                     </tr>

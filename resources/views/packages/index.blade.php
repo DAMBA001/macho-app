@@ -29,6 +29,10 @@
                 <x-ui.alert-banner class="mb-5" role="status">{{ session('success') }}</x-ui.alert-banner>
             @endif
 
+            @if ($errors->any())
+                <x-ui.alert-banner tone="danger" class="mb-5" role="alert">{{ $errors->first() }}</x-ui.alert-banner>
+            @endif
+
             @if ($total === 0)
                 <x-ui.empty-state label="Packages"
                     title="No packages yet"

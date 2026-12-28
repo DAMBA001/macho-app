@@ -38,6 +38,14 @@
                 </div>
             @endif
 
+            @if ($errors->any())
+                <x-ui.alert-banner tone="danger" class="mb-4" role="alert">
+                    @foreach ($errors->all() as $message)
+                        <p>{{ $message }}</p>
+                    @endforeach
+                </x-ui.alert-banner>
+            @endif
+
             @if (config('services.mikrotik.scanner_mode') === 'real')
                 <div class="macho-alert macho-alert-warning mb-6">
                     <h3 class="font-black text-amber-950">Real-mode validation required</h3>
@@ -162,7 +170,7 @@
                             No chain fault checks were created for this scan. Build an AP chain, then run Fault Check from the chain page to analyze likely break points.
                         </div>
                     @else
-                        <div class="overflow-x-auto">
+                        <div class="macho-table macho-table-stacked">
                             <table class="min-w-full text-sm">
                                 <thead>
                                 <tr class="border-b">
@@ -178,9 +186,9 @@
                                 <tbody>
                                 @foreach ($faultDetections as $faultDetection)
                                     <tr class="border-b">
-                                        <td class="py-3 font-semibold">{{ $faultDetection->chain?->name ?? 'N/A' }}</td>
+                                        <td data-label="Chain" class="py-3 font-semibold">{{ $faultDetection->chain?->name ?? 'N/A' }}</td>
 
-                                        <td class="py-3">
+                                        <td data-label="Result" class="py-3">
                                             @if ($faultDetection->fault_type === 'healthy')
                                                 <x-ui.status-badge status="healthy" />
                                             @else
@@ -188,13 +196,13 @@
                                             @endif
                                         </td>
 
-                                        <td class="py-3">{{ $faultDetection->firstMissingAp?->name ?? 'None' }}</td>
+                                        <td data-label="First Missing AP" class="py-3">{{ $faultDetection->firstMissingAp?->name ?? 'None' }}</td>
 
-                                        <td class="py-3">{{ $faultDetection->lastWorkingAp?->name ?? 'None' }}</td>
+                                        <td data-label="Last Working AP" class="py-3">{{ $faultDetection->lastWorkingAp?->name ?? 'None' }}</td>
 
-                                        <td class="py-3">{{ $faultDetection->affectedApCount() }}</td>
+                                        <td data-label="Affected" class="py-3">{{ $faultDetection->affectedApCount() }}</td>
 
-                                        <td class="py-3 text-right">
+                                        <td data-label="Action" class="py-3 text-right">
                                             @if ($faultDetection->chain)
                                                 <a href="{{ route('chains.show', $faultDetection->chain) }}"
                                                    class="text-indigo-600 hover:text-indigo-800 font-semibold">
@@ -224,9 +232,9 @@
                     </div>
 
                     @if ($networkFaultEvents->isEmpty())
-                        <x-ui.empty-state title="No fault intelligence for this scan" message="No stable infrastructure disappearance pattern was found in stored evidence for this scan." />
+                        <x-ui.empty-state label="Fault intelligence" title="No fault intelligence for this scan" message="No stable infrastructure disappearance pattern was found in stored evidence for this scan." />
                     @else
-                        <div class="macho-table">
+                        <div class="macho-table macho-table-stacked">
                             <table class="min-w-full text-sm">
                                 <thead>
                                 <tr class="border-b">
@@ -244,20 +252,20 @@
                                 <tbody>
                                 @foreach ($networkFaultEvents as $event)
                                     <tr class="border-b align-top">
-                                        <td class="py-3"><x-ui.severity-badge :severity="$event->severity" /></td>
-                                        <td class="py-3">{{ ucfirst(str_replace('_', ' ', $event->suspected_scope ?? 'unknown')) }}</td>
-                                        <td class="py-3">{{ $event->suspected_interface ?: 'N/A' }}</td>
-                                        <td class="py-3">
+                                        <td data-label="Severity" class="py-3"><x-ui.severity-badge :severity="$event->severity" /></td>
+                                        <td data-label="Scope" class="py-3">{{ ucfirst(str_replace('_', ' ', $event->suspected_scope ?? 'unknown')) }}</td>
+                                        <td data-label="Interface" class="py-3">{{ $event->suspected_interface ?: 'N/A' }}</td>
+                                        <td data-label="Suspected Device" class="py-3">
                                             <p class="font-semibold">{{ $event->suspected_device_hostname ?: 'N/A' }}</p>
                                             @if ($event->suspected_device_mac)
                                                 <p class="macho-id mt-1 text-xs">{{ $event->suspected_device_mac }}</p>
                                             @endif
                                         </td>
-                                        <td class="py-3">{{ $event->affected_observation_count }}</td>
-                                        <td class="py-3 max-w-xs">{{ $event->summary }}</td>
-                                        <td class="py-3 max-w-xs">{{ $event->recommendation }}</td>
-                                        <td class="py-3 text-slate-600">{{ $event->first_detected_at?->diffForHumans() ?? 'Unknown' }}</td>
-                                        <td class="py-3 text-slate-600">{{ $event->last_detected_at?->diffForHumans() ?? 'Unknown' }}</td>
+                                        <td data-label="Affected" class="py-3">{{ $event->affected_observation_count }}</td>
+                                        <td data-label="Summary" class="py-3 max-w-xs">{{ $event->summary }}</td>
+                                        <td data-label="Recommendation" class="py-3 max-w-xs">{{ $event->recommendation }}</td>
+                                        <td data-label="First" class="py-3 text-slate-600">{{ $event->first_detected_at?->diffForHumans() ?? 'Unknown' }}</td>
+                                        <td data-label="Last" class="py-3 text-slate-600">{{ $event->last_detected_at?->diffForHumans() ?? 'Unknown' }}</td>
                                     </tr>
                                 @endforeach
                                 </tbody>
@@ -280,9 +288,9 @@
                     </div>
 
                     @if ($deviceObservations->isEmpty())
-                        <x-ui.empty-state title="No observations yet" message="Ingest this scan result to start historical device learning without running a new MikroTik scan." />
+                        <x-ui.empty-state label="Device history" title="No observations yet" message="Ingest this scan result to start historical device learning without running a new MikroTik scan." />
                     @else
-                        <div class="macho-table">
+                        <div class="macho-table macho-table-stacked">
                             <table class="min-w-full text-sm">
                                 <thead>
                                 <tr class="border-b">
@@ -300,20 +308,20 @@
                                 <tbody>
                                 @foreach ($deviceObservations as $observation)
                                     <tr class="border-b">
-                                        <td class="macho-id py-3 font-semibold">{{ $observation->mac_address }}</td>
-                                        <td class="py-3">
+                                        <td data-label="MAC" class="macho-id py-3 font-semibold">{{ $observation->mac_address }}</td>
+                                        <td data-label="Hostname / Vendor" class="py-3">
                                             <p class="font-semibold">{{ $observation->hostname ?: 'No hostname' }}</p>
                                             <p class="mt-1 text-xs text-slate-500">{{ $observation->vendor ?: 'Unknown vendor' }}</p>
                                         </td>
-                                        <td class="py-3 macho-id">{{ $observation->ip_address ?: 'No IP' }}</td>
-                                        <td class="py-3">{{ $observation->bridge_interface ?: 'Unknown' }}</td>
-                                        <td class="py-3 font-semibold">{{ $observation->seen_count }}</td>
-                                        <td class="py-3 text-slate-600">{{ $observation->first_seen_at?->diffForHumans() ?? 'Unknown' }}</td>
-                                        <td class="py-3 text-slate-600">{{ $observation->last_seen_at?->diffForHumans() ?? 'Unknown' }}</td>
-                                        <td class="py-3">
+                                        <td data-label="Latest IP" class="py-3 macho-id">{{ $observation->ip_address ?: 'No IP' }}</td>
+                                        <td data-label="Bridge Interface" class="py-3">{{ $observation->bridge_interface ?: 'Unknown' }}</td>
+                                        <td data-label="Seen" class="py-3 font-semibold">{{ $observation->seen_count }}</td>
+                                        <td data-label="First Seen" class="py-3 text-slate-600">{{ $observation->first_seen_at?->diffForHumans() ?? 'Unknown' }}</td>
+                                        <td data-label="Last Seen" class="py-3 text-slate-600">{{ $observation->last_seen_at?->diffForHumans() ?? 'Unknown' }}</td>
+                                        <td data-label="Band" class="py-3">
                                             <span class="macho-badge border-slate-200 bg-slate-50 text-slate-700">{{ $observation->confidence_band ?? 'N/A' }}</span>
                                         </td>
-                                        <td class="py-3">{{ ucfirst(str_replace('_', ' ', $observation->device_category ?? 'unknown')) }}</td>
+                                        <td data-label="Category" class="py-3">{{ ucfirst(str_replace('_', ' ', $observation->device_category ?? 'unknown')) }}</td>
                                     </tr>
                                 @endforeach
                                 </tbody>
@@ -347,7 +355,7 @@
                     @endphp
 
                     @if ($detectedDevices->isEmpty())
-                        <x-ui.empty-state title="No devices were detected" message="Check MikroTik reachability and bridge visibility, then run Scan for APs again." />
+                        <x-ui.empty-state label="Scan results" title="No devices were detected" message="Check MikroTik reachability and bridge visibility, then run Scan for APs again." />
                     @else
                     @foreach ($groupLabels as $groupKey => [$groupTitle, $badgeLabel])
                         @php($groupDevices = $deviceGroups[$groupKey])
@@ -358,7 +366,7 @@
                                     <h4 class="font-black text-slate-900">{{ $groupTitle }}</h4>
                                     <span class="macho-badge border-slate-200 bg-slate-50 text-slate-600">{{ $groupDevices->count() }} device{{ $groupDevices->count() === 1 ? '' : 's' }}</span>
                                 </div>
-                                <div class="macho-table">
+                                <div class="macho-table macho-table-stacked">
                                     <table class="min-w-full text-sm">
                             <thead>
                             <tr class="border-b">
@@ -378,18 +386,18 @@
                                 @php($confidenceBand = $detectedDevice->confidence_score >= 70 ? 'High' : ($detectedDevice->confidence_score >= 50 ? 'Medium' : 'Low'))
                                 @php($needsFieldVerification = in_array($detectedDevice->device_category, ['likely_ap', 'possible_ap'], true) || $isLowReviewGroup)
                                 <tr class="border-b">
-                                    <td class="macho-id py-3 font-semibold">
+                                    <td data-label="MAC Address" class="macho-id py-3 font-semibold">
                                         {{ $detectedDevice->mac_address }}
                                     </td>
 
-                                    <td class="py-3">
+                                    <td data-label="Vendor" class="py-3">
                                         <p class="font-semibold">{{ $detectedDevice->vendor ?? 'Unknown' }}</p>
                                         @if ($detectedDevice->dhcp_hostname)
                                             <p class="mt-1 text-xs text-slate-500">{{ $detectedDevice->dhcp_hostname }}</p>
                                         @endif
                                     </td>
 
-                                    <td class="py-3">
+                                    <td data-label="Confidence" class="py-3">
                                         <span class="font-black text-slate-900">{{ $detectedDevice->confidence_score }}%</span>
                                         <span class="ml-1 text-xs text-slate-500">{{ $confidenceBand }} · {{ $badgeLabel }}</span>
                                         @if ($needsFieldVerification)
@@ -397,7 +405,7 @@
                                         @endif
                                     </td>
 
-                                    <td class="py-3">
+                                    <td data-label="Why" class="py-3">
                                         <div class="flex max-w-md flex-wrap gap-1.5">
                                             @foreach (($detectedDevice->detection_reasons ?? []) as $reason)
                                                 <span class="rounded-full bg-cyan-50 px-2 py-1 text-xs font-semibold text-cyan-800">{{ $reason }}</span>
@@ -408,14 +416,14 @@
                                         </div>
                                     </td>
 
-                                    <td class="py-3">
+                                    <td data-label="IP" class="py-3">
                                         <span class="macho-id">{{ $detectedDevice->dhcp_ip ?? $detectedDevice->arp_ip ?? 'No IP' }}</span>
                                         @if ($bridgePort)
                                             <p class="mt-1 text-xs text-slate-500">Bridge port: {{ $bridgePort }}</p>
                                         @endif
                                     </td>
 
-                                    <td class="py-3 text-right">
+                                    <td data-label="Action" class="py-3 text-right">
                                         @if ($canRunOperationalActions && ! $detectedDevice->ignored && in_array($detectedDevice->device_category, ['likely_ap', 'possible_ap'], true))
                                             <div class="macho-table-actions">
                                                 <form method="POST" action="{{ route('detected-devices.confirm-ap', $detectedDevice) }}">
