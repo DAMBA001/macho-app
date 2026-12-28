@@ -14,6 +14,7 @@ use App\Models\Site;
 use App\Models\Subscriber;
 use App\Services\Subscribers\BindingManager;
 use App\Services\Subscribers\SubscriberPackages;
+use App\Services\Subscribers\SubscriberStatement;
 use App\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
@@ -127,6 +128,10 @@ class SubscriberController extends Controller
             ] : null,
             'links' => $this->links($request, $subscriber),
             'timezone' => $this->timezone($this->tenant->account()),
+            'currency' => (string) $this->tenant->account()->currency,
+            'statementPeriod' => $request->user()->can(Permission::PaymentsView->value)
+                ? app(SubscriberStatement::class)->defaultPeriod($this->tenant->account())
+                : null,
         ]);
     }
 

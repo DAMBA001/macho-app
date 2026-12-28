@@ -104,8 +104,8 @@ class PackageManagementTest extends TestCase
             ->assertDontSee('value="trial"', false)
             ->assertDontSee('value="tv"', false)
             ->assertSee('Calendar months')
-            ->assertDontSee('grace_minutes')
-            ->assertDontSee('fup_');
+            ->assertSee('name="grace"', false)
+            ->assertSee('name="fup_enabled"', false);
     }
 
     public function test_staff_can_create_each_supported_type(): void
@@ -225,7 +225,7 @@ class PackageManagementTest extends TestCase
         $this->assertSame(0, Package::query()->count());
     }
 
-    public function test_updates_keep_grace_and_fair_use_and_are_audited(): void
+    public function test_updates_without_grace_and_fair_use_fields_keep_them_and_are_audited(): void
     {
         $package = Package::factory()->create(['grace_minutes' => 60, 'fup_limit_bytes' => 1000, 'fup_action' => 'block']);
 

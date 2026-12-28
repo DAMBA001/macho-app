@@ -11,6 +11,7 @@ use App\Enums\SubscriberType;
 use App\Events\SubscriberAccessChanged;
 use App\Events\SubscriberCreated;
 use App\Events\SubscriberRenewed;
+use App\Jobs\Radius\FairUseDisconnect;
 use App\Models\Account;
 use App\Models\MikrotikDevice;
 use App\Models\Package;
@@ -84,13 +85,24 @@ class SubscriberManager implements SubscriberService
                 $subscriber->expires_at = $this->now();
             }
 
+            // A subscriber who starts expired gets grace only after the first renewal.
+            if (! array_key_exists('grace_until', $data) && $subscriber->expires_at?->greaterThan($this->now())) {
+                $subscriber->grace_until = $this->graceFor($subscriber, $subscriber->expires_at);
+            }
+
             if ($subscriber->access_password === null && $subscriber->type !== SubscriberType::Binding) {
                 $subscriber->access_password = $this->generatePassword();
             }
 
             $subscriber->save();
 
-            $this->audit->record('subscriber.created', $subscriber, [], $this->snapshot($subscriber, array_keys($data + ['account_number' => null, 'expires_at' => null])));
+            $created = array_keys($data + ['account_number' => null, 'expires_at' => null]);
+
+            if ($subscriber->grace_until !== null && ! in_array('grace_until', $created, true)) {
+                $created[] = 'grace_until';
+            }
+
+            $this->audit->record('subscriber.created', $subscriber, [], $this->snapshot($subscriber, $created));
 
             SubscriberCreated::dispatch($subscriber);
             $this->syncBinding($subscriber);
@@ -111,7 +123,13 @@ class SubscriberManager implements SubscriberService
             $this->assertAddressesFree($account, $data, $locked);
             $wasBinding = $locked->type === SubscriberType::Binding;
 
+            $previousPackage = (int) $locked->package_id;
             $locked->fill($data);
+            $reassigned = $locked->isDirty(['package_id', 'type']);
+
+            if ($reassigned && ! array_key_exists('grace_until', $data) && $this->hasRemainingTime($locked)) {
+                $locked->grace_until = $this->graceFor($locked, $locked->expires_at);
+            }
 
             if ($wasBinding && $locked->type !== SubscriberType::Binding && $locked->access_password === null) {
                 $locked->access_password = $this->generatePassword();
@@ -131,6 +149,16 @@ class SubscriberManager implements SubscriberService
             if (array_intersect($changed, self::ACCESS_FIELDS) !== []) {
                 SubscriberAccessChanged::dispatch($locked);
                 $this->syncBinding($locked, $wasBinding);
+            }
+
+            if ($reassigned && (int) $locked->data_used_bytes > 0) {
+                $used = (int) $locked->data_used_bytes;
+
+                if ($this->packageOf($locked)?->fairUseAt($used) !== null) {
+                    FairUseDisconnect::dispatchFor($locked);
+                } elseif ($previousPackage > 0 && Package::withTrashed()->where('account_id', $account->id)->find($previousPackage)?->fairUseAt($used) === Package::FUP_THROTTLE) {
+                    FairUseDisconnect::dispatchFor($locked, FairUseDisconnect::LIFTED);
+                }
             }
 
             return $locked;
@@ -175,10 +203,14 @@ class SubscriberManager implements SubscriberService
                 throw $e;
             }
 
-            $fields = ['expires_at', 'package_id', 'data_used_bytes', 'usage_period_started_at'];
+            $grace = $package->graceUntil($next, $locked->type);
+            $wasThrottled = $this->packageOf($locked)?->fairUseAt((int) $locked->data_used_bytes) === Package::FUP_THROTTLE;
+
+            $fields = $this->withGrace(['expires_at', 'package_id', 'data_used_bytes', 'usage_period_started_at'], $locked, $grace);
             $old = $this->snapshot($locked, $fields);
             $locked->forceFill([
                 'expires_at' => $next,
+                'grace_until' => $grace,
                 'package_id' => $package->getKey(),
                 'data_used_bytes' => 0,
                 'usage_period_started_at' => $now,
@@ -192,6 +224,10 @@ class SubscriberManager implements SubscriberService
             SubscriberRenewed::dispatch($locked, $extension);
             SubscriberAccessChanged::dispatch($locked);
             $this->syncBinding($locked);
+
+            if ($wasThrottled) {
+                FairUseDisconnect::dispatchFor($locked, FairUseDisconnect::LIFTED);
+            }
 
             return $extension;
         });
@@ -242,10 +278,18 @@ class SubscriberManager implements SubscriberService
                 $locked, ServiceExtensionReason::Reversal, $previous, $next, $note, $original->package_id, $payment,
             );
 
-            $old = $this->snapshot($locked, ['expires_at']);
-            $locked->forceFill(['expires_at' => $next])->save();
+            $grace = $this->graceFor($locked, $next);
 
-            $this->audit->record('subscriber.payment_reversed', $locked, $old, $this->snapshot($locked, ['expires_at']), [
+            // Reversing the first activation returns the subscriber to the unpaid start.
+            if ($grace !== null && $next->lessThanOrEqualTo($renewedAt) && ! $this->hadServiceBefore($locked, $original)) {
+                $grace = null;
+            }
+
+            $fields = $this->withGrace(['expires_at'], $locked, $grace);
+            $old = $this->snapshot($locked, $fields);
+            $locked->forceFill(['expires_at' => $next, 'grace_until' => $grace])->save();
+
+            $this->audit->record('subscriber.payment_reversed', $locked, $old, $this->snapshot($locked, $fields), [
                 'service_extension_id' => $extension->id,
                 'reversed_extension_id' => $original->id,
                 'payment_id' => $payment->id,
@@ -394,8 +438,15 @@ class SubscriberManager implements SubscriberService
     private function transition(Subscriber $subscriber, string $action, array $changes): void
     {
         $fields = array_keys($changes);
-        $old = $this->snapshot($subscriber, $fields);
         $previous = $subscriber->expires_at;
+
+        if (array_key_exists('expires_at', $changes) && $previous !== null && $changes['expires_at'] !== null && ! $previous->equalTo($changes['expires_at'])) {
+            $grace = $this->graceFor($subscriber, $changes['expires_at']);
+            $fields = $this->withGrace($fields, $subscriber, $grace);
+            $changes['grace_until'] = $grace;
+        }
+
+        $old = $this->snapshot($subscriber, $fields);
 
         $subscriber->forceFill($changes)->save();
 
@@ -427,12 +478,14 @@ class SubscriberManager implements SubscriberService
     private function moveExpiry(Subscriber $subscriber, ServiceExtensionReason $reason, ?CarbonImmutable $next, string $note, string $action, array $context = []): ServiceExtension
     {
         $previous = $subscriber->expires_at;
-        $old = $this->snapshot($subscriber, ['expires_at']);
+        $grace = $this->graceFor($subscriber, $next);
+        $fields = $this->withGrace(['expires_at'], $subscriber, $grace);
+        $old = $this->snapshot($subscriber, $fields);
 
         $extension = $this->recordExtension($subscriber, $reason, $previous, $next, $note);
-        $subscriber->forceFill(['expires_at' => $next])->save();
+        $subscriber->forceFill(['expires_at' => $next, 'grace_until' => $grace])->save();
 
-        $this->audit->record($action, $subscriber, $old, $this->snapshot($subscriber, ['expires_at']), $context + [
+        $this->audit->record($action, $subscriber, $old, $this->snapshot($subscriber, $fields), $context + [
             'service_extension_id' => $extension->id,
             'note' => $note,
         ]);
@@ -441,6 +494,50 @@ class SubscriberManager implements SubscriberService
         $this->syncBinding($subscriber);
 
         return $extension;
+    }
+
+    private function graceFor(Subscriber $subscriber, ?CarbonInterface $expiresAt): ?CarbonImmutable
+    {
+        if ($expiresAt === null || $subscriber->type !== SubscriberType::Pppoe) {
+            return null;
+        }
+
+        return $this->packageOf($subscriber)?->graceUntil($expiresAt, $subscriber->type);
+    }
+
+    private function packageOf(Subscriber $subscriber): ?Package
+    {
+        return $subscriber->package_id === null ? null : Package::withTrashed()
+            ->where('account_id', $subscriber->account_id)
+            ->find($subscriber->package_id);
+    }
+
+    /** @return list<string> */
+    private function withGrace(array $fields, Subscriber $subscriber, ?CarbonInterface $grace): array
+    {
+        return $grace === null && $subscriber->grace_until === null ? $fields : [...$fields, 'grace_until'];
+    }
+
+    /** Whether the subscriber is still inside paid time or grace, counting a pause from when it began. */
+    private function hasRemainingTime(Subscriber $subscriber): bool
+    {
+        if ($subscriber->expires_at === null) {
+            return false;
+        }
+
+        $at = $subscriber->status === SubscriberStatus::Paused && $subscriber->paused_at !== null ? $subscriber->paused_at : $this->now();
+
+        return ! $subscriber->isExpired($at);
+    }
+
+    private function hadServiceBefore(Subscriber $subscriber, ServiceExtension $extension): bool
+    {
+        return ServiceExtension::query()
+            ->where('account_id', $subscriber->account_id)
+            ->where('subscriber_id', $subscriber->id)
+            ->where('id', '<', $extension->id)
+            ->where('reason', '!=', ServiceExtensionReason::Reversal->value)
+            ->exists();
     }
 
     private function recordExtension(
@@ -587,6 +684,15 @@ class SubscriberManager implements SubscriberService
         foreach (['package_id', 'site_id', 'mikrotik_device_id', 'discount_value'] as $field) {
             if (isset($data[$field])) {
                 $data[$field] = (int) $data[$field];
+            }
+        }
+
+        if (array_key_exists('discount_type', $data) || array_key_exists('discount_value', $data)) {
+            $type = array_key_exists('discount_type', $data) ? $data['discount_type'] : $current?->discount_type;
+            $value = array_key_exists('discount_value', $data) ? $data['discount_value'] : $current?->discount_value;
+
+            if ($type === 'percent' && (int) $value > 10000) {
+                throw ValidationException::withMessages(['discount_value' => 'A percentage discount cannot be more than 100%.']);
             }
         }
 

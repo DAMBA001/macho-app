@@ -21,6 +21,12 @@ class Package extends Model
 {
     use BelongsToAccount, HasFactory, SoftDeletes;
 
+    public const FUP_THROTTLE = 'throttle';
+
+    public const FUP_BLOCK = 'block';
+
+    public const FUP_CYCLE = 'cycle';
+
     protected $fillable = [
         'account_id',
         'name',
@@ -110,6 +116,29 @@ class Package extends Model
     public function supports(SubscriberType $type): bool
     {
         return $this->type->supports($type);
+    }
+
+    /** When grace ends for a PPPoE subscriber whose service expires at the given time. */
+    public function graceUntil(?CarbonInterface $expiresAt, SubscriberType $type): ?CarbonImmutable
+    {
+        $minutes = (int) $this->grace_minutes;
+
+        if ($expiresAt === null || $minutes <= 0 || $this->type !== PackageType::Pppoe || $type !== SubscriberType::Pppoe) {
+            return null;
+        }
+
+        return CarbonImmutable::instance($expiresAt)->utc()->addMinutes($minutes);
+    }
+
+    public function hasFairUse(): bool
+    {
+        return (int) $this->fup_limit_bytes > 0 && in_array($this->fup_action, [self::FUP_THROTTLE, self::FUP_BLOCK], true);
+    }
+
+    /** The fair-use action that applies at this usage, or null while under the limit. */
+    public function fairUseAt(int $usedBytes): ?string
+    {
+        return $this->hasFairUse() && $usedBytes >= $this->fup_limit_bytes ? $this->fup_action : null;
     }
 
     public function isAvailableOn(MikrotikDevice $router): bool

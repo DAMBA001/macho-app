@@ -158,6 +158,23 @@ class Subscriber extends Model
         return $ends !== null && $ends->lessThanOrEqualTo($at ?? now());
     }
 
+    public function isInGrace(?CarbonInterface $at = null): bool
+    {
+        $at ??= now();
+
+        return $this->expires_at !== null && $this->expires_at->lessThanOrEqualTo($at) && ! $this->isExpired($at);
+    }
+
+    public function hasDiscount(): bool
+    {
+        return in_array($this->discount_type, ['percent', 'fixed'], true) && (int) $this->discount_value > 0;
+    }
+
+    public function hasActiveDiscount(?CarbonInterface $at = null): bool
+    {
+        return $this->hasDiscount() && ($this->discount_ends_at === null || $this->discount_ends_at->greaterThanOrEqualTo($at ?? now()));
+    }
+
     public function hasAccess(?CarbonInterface $at = null): bool
     {
         if ($this->status !== SubscriberStatus::Active || $this->trashed()) {

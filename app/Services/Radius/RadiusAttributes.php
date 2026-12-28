@@ -14,7 +14,9 @@ final class RadiusAttributes
     public function for(Subscriber $subscriber, Package $package, CarbonImmutable $now): array
     {
         $attributes = [
-            'Mikrotik-Rate-Limit' => $this->rateLimit($package),
+            'Mikrotik-Rate-Limit' => $package->fairUseAt((int) $subscriber->data_used_bytes) === Package::FUP_THROTTLE
+                ? $this->throttledLimit($package)
+                : $this->rateLimit($package),
             'Acct-Interim-Interval' => RadiusValues::interim($package),
             'Port-Limit' => max(1, (int) $package->device_limit),
         ];
@@ -68,6 +70,25 @@ final class RadiusAttributes
             $this->pair($thresholdUpload, $thresholdDownload),
             $seconds.'/'.$seconds,
         ]);
+    }
+
+    /** The fair-use speed, never above the package speed and without burst. */
+    private function throttledLimit(Package $package): string
+    {
+        $speed = function (int $base, ?int $throttled): int {
+            $base = max(0, $base);
+
+            if ($throttled === null || $throttled <= 0) {
+                return $base;
+            }
+
+            return $base === 0 ? $throttled : min($base, $throttled);
+        };
+
+        return $this->pair(
+            $speed((int) $package->upload_kbps, $package->fup_upload_kbps),
+            $speed((int) $package->download_kbps, $package->fup_download_kbps),
+        );
     }
 
     private function pair(int $upload, int $download): string

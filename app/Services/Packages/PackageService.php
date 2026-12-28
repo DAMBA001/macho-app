@@ -5,11 +5,17 @@ namespace App\Services\Packages;
 use App\Contracts\AuditLogger;
 use App\Enums\PackageStatus;
 use App\Enums\PackageType;
+use App\Enums\SubscriberStatus;
+use App\Enums\SubscriberType;
+use App\Events\SubscriberAccessChanged;
+use App\Jobs\Radius\FairUseDisconnect;
 use App\Models\Account;
 use App\Models\MikrotikDevice;
 use App\Models\Package;
+use App\Models\Subscriber;
 use App\Tenancy\TenantContext;
 use BackedEnum;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -34,6 +40,12 @@ class PackageService
         'burst_seconds',
         'data_cap_bytes',
         'device_limit',
+        'grace_minutes',
+        'fup_limit_bytes',
+        'fup_action',
+        'fup_period',
+        'fup_download_kbps',
+        'fup_upload_kbps',
     ];
 
     public function __construct(
@@ -60,6 +72,7 @@ class PackageService
             $this->ensureAccountCurrency($attributes);
 
             $package = new Package($this->only($attributes));
+            $this->normalize($package);
             $last = Package::query()->max('sort_order');
             $package->sort_order = $last === null ? 0 : (int) $last + 1;
             $package->save();
@@ -84,7 +97,10 @@ class PackageService
             $package = Package::query()->lockForUpdate()->findOrFail($package->getKey());
             $before = $this->snapshot($package);
 
-            $package->fill($this->only($attributes))->save();
+            $previous = clone $package;
+            $package->fill($this->only($attributes));
+            $this->normalize($package);
+            $package->save();
             $package->routers()->sync($this->routerIds($routerIds));
 
             $after = $this->snapshot($package);
@@ -93,6 +109,16 @@ class PackageService
             if ($changed !== []) {
                 $keys = array_flip($changed);
                 $this->audit->record('package.updated', $package, array_intersect_key($before, $keys), array_intersect_key($after, $keys));
+            }
+
+            if ((int) $previous->grace_minutes !== (int) $package->grace_minutes) {
+                $this->refreshGrace($package);
+            }
+
+            $fairUse = ['fup_limit_bytes', 'fup_action', 'fup_download_kbps', 'fup_upload_kbps'];
+
+            if (array_intersect($changed, $fairUse) !== []) {
+                $this->refreshFairUse($previous, $package);
             }
 
             return $package;
@@ -179,6 +205,92 @@ class PackageService
 
             $this->audit->record('package.restored', $package, context: ['name' => $package->name]);
         });
+    }
+
+    private function normalize(Package $package): void
+    {
+        if ($package->type !== PackageType::Pppoe || (int) $package->grace_minutes < 0) {
+            $package->grace_minutes = 0;
+        }
+    }
+
+    /** Move the grace of subscribers who still have time left to match the package. */
+    private function refreshGrace(Package $package): void
+    {
+        $now = CarbonImmutable::now('UTC');
+        $updated = 0;
+
+        Subscriber::query()
+            ->where('account_id', $package->account_id)
+            ->where('package_id', $package->getKey())
+            ->where('type', SubscriberType::Pppoe->value)
+            ->whereNotNull('expires_at')
+            ->where(fn (Builder $query) => $query
+                ->where('expires_at', '>', $now)
+                ->orWhere('grace_until', '>', $now)
+                ->orWhere(fn (Builder $paused) => $paused
+                    ->where('status', SubscriberStatus::Paused->value)
+                    ->whereColumn('expires_at', '>', 'paused_at')))
+            ->chunkById(200, function ($subscribers) use ($package, &$updated): void {
+                foreach ($subscribers as $candidate) {
+                    $subscriber = Subscriber::query()
+                        ->where('account_id', $package->account_id)
+                        ->where('package_id', $package->getKey())
+                        ->whereKey($candidate->getKey())
+                        ->lockForUpdate()
+                        ->first();
+
+                    if ($subscriber === null) {
+                        continue;
+                    }
+
+                    $subscriber->grace_until = $package->graceUntil($subscriber->expires_at, $subscriber->type);
+
+                    if (! $subscriber->isDirty('grace_until')) {
+                        continue;
+                    }
+
+                    $subscriber->save();
+                    SubscriberAccessChanged::dispatch($subscriber);
+                    $updated++;
+                }
+            });
+
+        if ($updated > 0) {
+            $this->audit->record('package.grace_applied', $package, context: ['subscribers' => $updated, 'grace_minutes' => (int) $package->grace_minutes]);
+        }
+    }
+
+    /** Reconnect online subscribers whose fair-use treatment changed with this edit. */
+    private function refreshFairUse(Package $previous, Package $package): void
+    {
+        $limits = array_filter([
+            $previous->hasFairUse() ? $previous->fup_limit_bytes : null,
+            $package->hasFairUse() ? $package->fup_limit_bytes : null,
+        ]);
+
+        if ($limits === []) {
+            return;
+        }
+
+        Subscriber::query()
+            ->where('account_id', $package->account_id)
+            ->where('package_id', $package->getKey())
+            ->where('data_used_bytes', '>=', min($limits))
+            ->whereHas('sessions', fn (Builder $sessions) => $sessions->online())
+            ->chunkById(200, function ($subscribers) use ($previous, $package): void {
+                foreach ($subscribers as $subscriber) {
+                    $used = (int) $subscriber->data_used_bytes;
+                    $before = $previous->fairUseAt($used);
+                    $after = $package->fairUseAt($used);
+
+                    if ($after !== null) {
+                        FairUseDisconnect::dispatchFor($subscriber);
+                    } elseif ($before !== null) {
+                        FairUseDisconnect::dispatchFor($subscriber, FairUseDisconnect::LIFTED);
+                    }
+                }
+            });
     }
 
     /** Serialize ordering changes within one account. */

@@ -83,10 +83,10 @@
                                         </div>
                                         @include('packages.partials.status', ['status' => $package->status])
                                     </div>
-                                    <p class="mt-3 font-semibold text-slate-900">{{ $package->price()->format() }} <span class="font-normal text-slate-500">· {{ PackageUnits::duration($package->duration_value, $package->duration_unit) }}</span></p>
+                                    <p class="mt-3 font-semibold text-slate-900">{{ $package->price()->format() }} <span class="font-normal text-slate-500">· {{ PackageUnits::duration($package->duration_value, $package->duration_unit) }} @if ($package->grace_minutes > 0) · {{ PackageUnits::grace($package->grace_minutes) }} grace @endif</span></p>
                                     <dl class="mt-2 grid grid-cols-2 gap-2 text-xs">
                                         <div><dt class="text-slate-500">Speed</dt><dd>↓ {{ PackageUnits::speed($package->download_kbps) }} ↑ {{ PackageUnits::speed($package->upload_kbps) }}</dd></div>
-                                        <div><dt class="text-slate-500">Limits</dt><dd>{{ PackageUnits::data($package->data_cap_bytes) }} · {{ $package->device_limit }} {{ \Illuminate\Support\Str::plural('device', $package->device_limit) }}</dd></div>
+                                        <div><dt class="text-slate-500">Limits</dt><dd>{{ PackageUnits::data($package->data_cap_bytes) }} · {{ $package->device_limit }} {{ \Illuminate\Support\Str::plural('device', $package->device_limit) }} @if ($fairUse = PackageUnits::fairUse($package))<span class="block">{{ $fairUse }}</span>@endif</dd></div>
                                         <div class="col-span-2"><dt class="text-slate-500">Routers</dt><dd>{{ $package->routers->isEmpty() ? 'All routers' : $package->routers->pluck('name')->implode(', ') }}</dd></div>
                                     </dl>
                                     @if ($canManage)
@@ -160,6 +160,9 @@
                                             <td class="whitespace-nowrap">
                                                 <p class="font-semibold">{{ $package->price()->format() }}</p>
                                                 <p class="text-xs text-slate-500">{{ PackageUnits::duration($package->duration_value, $package->duration_unit) }}</p>
+                                                @if ($package->grace_minutes > 0)
+                                                    <p class="text-xs text-slate-500">{{ PackageUnits::grace($package->grace_minutes) }} grace</p>
+                                                @endif
                                             </td>
                                             <td class="whitespace-nowrap">
                                                 <p>↓ {{ PackageUnits::speed($package->download_kbps) }}</p>
@@ -171,6 +174,9 @@
                                             <td class="whitespace-nowrap">
                                                 <p>{{ PackageUnits::data($package->data_cap_bytes) }}</p>
                                                 <p class="text-xs text-slate-500">{{ $package->device_limit }} {{ \Illuminate\Support\Str::plural('device', $package->device_limit) }}</p>
+                                                @if ($fairUse = PackageUnits::fairUse($package))
+                                                    <p class="max-w-48 whitespace-normal text-xs text-slate-500">{{ $fairUse }}</p>
+                                                @endif
                                             </td>
                                             <td>
                                                 {{ $package->routers->isEmpty() ? 'All routers' : $package->routers->pluck('name')->implode(', ') }}

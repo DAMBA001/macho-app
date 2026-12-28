@@ -10,6 +10,7 @@ use App\Enums\SubscriberStatus;
 use App\Enums\SubscriberType;
 use App\Models\AccessAttempt;
 use App\Models\NetworkSession;
+use App\Models\Package;
 use App\Models\Subscriber;
 use App\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
@@ -94,6 +95,10 @@ class RadiusAccessAuthorizer implements AccessAuthorizer
         }
 
         if ($package->data_cap_bytes !== null && (int) $subscriber->data_used_bytes >= $package->data_cap_bytes) {
+            return AccessDenialReason::DataExhausted;
+        }
+
+        if ($package->fairUseAt((int) $subscriber->data_used_bytes) === Package::FUP_BLOCK) {
             return AccessDenialReason::DataExhausted;
         }
 

@@ -24,7 +24,7 @@ A login is accepted when all of these hold. Otherwise the refusal is stored in `
 | The package is available on this router, and this is the subscriber's assigned router if one is set | `wrong_router` |
 | The device MAC matches the subscriber's MAC if one is set | `mac_mismatch` |
 | Fewer sessions are open than the package's device limit | `device_limit` |
-| The data cap is not used up | `data_exhausted` |
+| The data cap is not used up, and a blocking fair-use limit is not reached | `data_exhausted` |
 
 Existing subscribers keep access on archived, hidden and switched-off packages. A device that reconnects with the same MAC address on the same router replaces its earlier session and is not counted twice.
 
@@ -32,7 +32,7 @@ Existing subscribers keep access on archived, hidden and switched-off packages. 
 
 | Attribute | Value |
 | --- | --- |
-| `Mikrotik-Rate-Limit` | Upload/download speed, followed by burst speed, burst threshold and burst time when burst is set |
+| `Mikrotik-Rate-Limit` | Upload/download speed, followed by burst speed, burst threshold and burst time when burst is set. Over a throttling fair-use limit, the fair-use speed without burst |
 | `Mikrotik-Total-Limit` | Bytes left under the data cap, with `Mikrotik-Total-Limit-Gigawords` above 4 GiB |
 | `Framed-IP-Address` | The subscriber's static IPv4 address |
 | `Session-Timeout` | Seconds until access ends, including grace |
@@ -54,6 +54,17 @@ Start, Interim-Update and Stop records update one `network_sessions` row per rou
 Each accepted login carries a `Class` value that the router returns in its accounting records. FreeRADIUS builds a unique session key from it, so reused RouterOS session IDs do not collide.
 
 Every minute, `CloseStaleSessions` closes sessions that have missed several updates. They get the cause `Stale-Session`, and a later Interim-Update reopens them. A session replaced by a reconnect gets `Replaced-Session`. A session ended by a disconnect request gets `Admin-Reset` and stays closed, while the router's later records still add its final usage.
+
+## Grace and fair use
+
+PPPoE packages can have a grace period (`packages.grace_minutes`). Whenever a subscriber's expiry moves, `subscribers.grace_until` is set to the new expiry plus that period, or cleared when the package has no grace. Subscribers created already expired get no grace until their first renewal. Changing a package's grace period updates subscribers who still have time left.
+
+A package's fair-use policy compares `subscribers.data_used_bytes` with `packages.fup_limit_bytes`. Renewal resets `data_used_bytes`, so the limit applies per billing cycle. Once the limit is reached, `fup_action` decides what happens at login:
+
+- `throttle`: the login is accepted at `fup_download_kbps` and `fup_upload_kbps`.
+- `block`: the login is refused with `data_exhausted`.
+
+The accounting record that crosses the limit queues `FairUseDisconnect`, which ends the sessions open at that moment so the next login gets this treatment. Later records in the same cycle do not disconnect again. Renewing a throttled subscriber, moving a subscriber onto a package whose limit they have already reached, or editing a package's fair-use policy also reconnects the affected open sessions.
 
 ## Setup
 

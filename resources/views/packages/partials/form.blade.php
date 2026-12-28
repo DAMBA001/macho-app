@@ -8,6 +8,9 @@
     $burstOn = $hasOld ? in_array(old('burst_enabled'), ['1', 1, true, 'on'], true) : $values['burst_enabled'];
     $selectedRouters = array_map('intval', array_filter((array) ($hasOld ? old('router_ids', []) : $values['router_ids']), 'is_scalar'));
     $exponent = \App\Support\Money::exponentFor($currency);
+    $fupOn = $hasOld ? in_array(old('fup_enabled'), ['1', 1, true, 'on'], true) : $values['fup_enabled'];
+    $fupAction = $field('fup_action') ?: \App\Models\Package::FUP_THROTTLE;
+    $isPppoe = $field('type') === 'pppoe';
 @endphp
 
 @if ($errors->any())
@@ -77,6 +80,29 @@
         </div>
     </div>
     <p class="macho-form-help mt-3">Fixed durations add the same length every time. Calendar months and years end on the same date, or on the last day of a shorter month.</p>
+
+    <div class="mt-6 border-t border-slate-100 pt-5"
+         x-data="{ pppoe: @js($isPppoe) }"
+         x-init="$el.closest('form').querySelector('#type').addEventListener('change', (event) => pppoe = event.target.value === 'pppoe')"
+         x-show="pppoe" @unless ($isPppoe) style="display: none;" @endunless>
+        <div class="grid gap-5 sm:grid-cols-3">
+            <div>
+                <x-input-label for="grace" value="Grace period (optional)" />
+                <x-text-input id="grace" name="grace" type="number" min="0" step="1" class="mt-1 block w-full" :value="$field('grace')" placeholder="None" />
+                <x-input-error :messages="$errors->get('grace')" class="mt-2" />
+            </div>
+            <div>
+                <x-input-label for="grace_unit" value="Grace unit" />
+                <select id="grace_unit" name="grace_unit" class="{{ $select }}">
+                    @foreach (PackageUnits::GRACE as $unit => $info)
+                        <option value="{{ $unit }}" @selected(($field('grace_unit') ?: 'days') === $unit)>{{ $info['label'] }}</option>
+                    @endforeach
+                </select>
+                <x-input-error :messages="$errors->get('grace_unit')" class="mt-2" />
+            </div>
+        </div>
+        <p class="macho-form-help mt-3">PPPoE subscribers stay online for this long after their expiry. Changes also apply to subscribers who still have time left.</p>
+    </div>
 </x-ui.card>
 
 <x-ui.card title="Speed">
@@ -154,6 +180,54 @@
             <x-text-input id="device_limit" name="device_limit" type="number" min="1" max="1000" step="1" class="mt-1 block w-full" :value="$field('device_limit')" required />
             <p class="macho-form-help">Devices that can be online at the same time.</p>
             <x-input-error :messages="$errors->get('device_limit')" class="mt-2" />
+        </div>
+    </div>
+
+    <div class="mt-6 border-t border-slate-100 pt-5" x-data="{ fup: @js($fupOn), action: @js($fupAction) }">
+        <input type="hidden" name="fup_enabled" value="0">
+        <label class="inline-flex items-center gap-2 text-sm font-medium text-gray-700">
+            <input type="checkbox" name="fup_enabled" value="1" x-model="fup" @checked($fupOn) class="rounded border-slate-300 text-cyan-600 focus:ring-cyan-500">
+            Apply a fair-use policy
+        </label>
+        <p class="macho-form-help">Once a subscriber uses this much data in a billing cycle, slow them down or block access until the next renewal.</p>
+
+        <div x-show="fup" @unless ($fupOn) style="display: none;" @endunless class="mt-4 space-y-5">
+            <div class="grid gap-5 sm:grid-cols-3">
+                <div>
+                    <x-input-label for="fup_limit" value="Fair-use limit" />
+                    <x-text-input id="fup_limit" name="fup_limit" type="text" inputmode="decimal" class="mt-1 block w-full" :value="$field('fup_limit')" />
+                    <x-input-error :messages="$errors->get('fup_limit')" class="mt-2" />
+                </div>
+                <div>
+                    <x-input-label for="fup_limit_unit" value="Fair-use unit" />
+                    <select id="fup_limit_unit" name="fup_limit_unit" class="{{ $select }}">
+                        @foreach (PackageUnits::DATA as $unit => $info)
+                            @continue(in_array($unit, ['kb', 'bytes'], true) && $field('fup_limit_unit') !== $unit)
+                            <option value="{{ $unit }}" @selected(($field('fup_limit_unit') ?: 'gb') === $unit)>{{ $info['label'] }}</option>
+                        @endforeach
+                    </select>
+                    <x-input-error :messages="$errors->get('fup_limit_unit')" class="mt-2" />
+                </div>
+                <div>
+                    <x-input-label for="fup_action" value="When reached" />
+                    <select id="fup_action" name="fup_action" x-model="action" class="{{ $select }}">
+                        @foreach (PackageUnits::FAIR_USE_ACTIONS as $value => $label)
+                            <option value="{{ $value }}" @selected($fupAction === $value)>{{ $label }}</option>
+                        @endforeach
+                    </select>
+                    <x-input-error :messages="$errors->get('fup_action')" class="mt-2" />
+                </div>
+            </div>
+            <div x-show="action === 'throttle'" @unless ($fupAction === 'throttle') style="display: none;" @endunless class="grid gap-5 sm:grid-cols-2">
+                @foreach (['fup_download' => 'Fair-use download speed', 'fup_upload' => 'Fair-use upload speed'] as $name => $label)
+                    <div>
+                        <x-input-label :for="$name" :value="$label" />
+                        <x-text-input :id="$name" :name="$name" type="text" inputmode="decimal" class="mt-1 block w-full" :value="$field($name)" />
+                        <p class="macho-form-help">In the speed unit chosen above.</p>
+                        <x-input-error :messages="$errors->get($name)" class="mt-2" />
+                    </div>
+                @endforeach
+            </div>
         </div>
     </div>
 </x-ui.card>

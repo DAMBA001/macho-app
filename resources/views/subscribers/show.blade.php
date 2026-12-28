@@ -13,6 +13,9 @@
         'Address' => $subscriber->address,
         'Expires' => $when($subscriber->expires_at),
     ];
+    if ($subscriber->expires_at && $subscriber->grace_until?->greaterThan($subscriber->expires_at)) {
+        $details['Grace until'] = $when($subscriber->grace_until);
+    }
     if ($subscriber->type === \App\Enums\SubscriberType::Pppoe || $subscriber->static_ip) {
         $details[$subscriber->type === \App\Enums\SubscriberType::Binding ? 'IP address' : 'Static IP'] = $subscriber->static_ip;
     }
@@ -22,6 +25,15 @@
     $used = (int) $subscriber->data_used_bytes;
     $details['Data used'] = ($used >= 1_000_000_000 ? number_format($used / 1_000_000_000, 2).' GB' : number_format($used / 1_000_000, 1).' MB')
         .($subscriber->usage_period_started_at ? ' since '.$when($subscriber->usage_period_started_at) : '');
+    if ($subscriber->package?->hasFairUse()) {
+        $fairUse = $subscriber->package->fairUseAt($used);
+        $details['Fair use'] = match ($fairUse) {
+            \App\Models\Package::FUP_THROTTLE => 'Slowed to '.\App\Services\Packages\PackageUnits::speed((int) ($subscriber->package->fup_download_kbps ?? $subscriber->package->download_kbps))
+                .' / '.\App\Services\Packages\PackageUnits::speed((int) ($subscriber->package->fup_upload_kbps ?? $subscriber->package->upload_kbps)).' until renewal',
+            \App\Models\Package::FUP_BLOCK => 'Blocked until renewal',
+            default => \App\Services\Packages\PackageUnits::FAIR_USE_ACTIONS[$subscriber->package->fup_action].' after '.\App\Services\Packages\PackageUnits::data($subscriber->package->fup_limit_bytes),
+        };
+    }
     if ($subscriber->status === \App\Enums\SubscriberStatus::Paused && $subscriber->paused_until) {
         $details['Paused until'] = $when($subscriber->paused_until);
     }
@@ -145,6 +157,12 @@
                     @can('subscribers.update')
                         @include('subscribers.partials.lifecycle')
                     @endcan
+
+                    @include('subscribers.partials.discount')
+
+                    @if ($statementPeriod !== null)
+                        @include('subscribers.partials.statement')
+                    @endif
 
                     @can('subscribers.change_expiry')
                         @include('subscribers.partials.compensate')
