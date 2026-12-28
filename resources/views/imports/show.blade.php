@@ -130,6 +130,7 @@
                     <div data-import-progress="{{ $import->status }}"
                         @if ($import->isActive())
                             x-data="{
+                                status: @js($import->status),
                                 processed: {{ $import->processed_rows }},
                                 created: {{ $import->created_rows }},
                                 failed: {{ $import->failed_rows }},
@@ -141,14 +142,18 @@
                                         if (! response.ok || response.redirected) return;
                                         const next = await response.json();
                                         if (! next.active) { window.location.reload(); return; }
-                                        Object.assign(this, { processed: next.processed, created: next.created, failed: next.failed, percent: next.percent });
+                                        Object.assign(this, { status: next.status, processed: next.processed, created: next.created, failed: next.failed, percent: next.percent });
                                     } catch (e) {}
                                 },
                             }"
                             x-init="setInterval(() => refresh(), {{ $refreshSeconds * 1000 }})"
                         @endif>
                         <div class="flex flex-wrap items-center justify-between gap-3">
-                            @include('imports.partials.status')
+                            @if ($import->isActive())
+                                <x-ui.status-badge status="pending"><span x-text="status === 'running' ? 'Importing' : 'Queued'">{{ $import->status === 'running' ? 'Importing' : 'Queued' }}</span></x-ui.status-badge>
+                            @else
+                                @include('imports.partials.status')
+                            @endif
                             <p class="text-sm text-slate-600" aria-live="polite">
                                 <span @if ($import->isActive()) x-text="processed.toLocaleString()" @endif>{{ number_format($import->processed_rows) }}</span>
                                 of {{ number_format($import->valid_rows) }} rows processed
