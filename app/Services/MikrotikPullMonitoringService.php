@@ -102,7 +102,7 @@ class MikrotikPullMonitoringService
 
         $result = $this->freeScanService->runScheduledPull($request, $device);
         $finishedAt = now();
-        $durationMs = max(0, $startedAt->diffInMilliseconds($finishedAt));
+        $durationMs = max(0, (int) round($startedAt->diffInMilliseconds($finishedAt)));
 
         if (! ($result['success'] ?? false)) {
             $message = $this->safeMessage($result);
