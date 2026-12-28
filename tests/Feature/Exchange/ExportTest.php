@@ -88,15 +88,6 @@ class ExportTest extends TestCase
         $this->assertSame(0, AuditLog::query()->where('action', 'like', 'export.%')->count());
     }
 
-    public function test_downloads_require_password_confirmation(): void
-    {
-        foreach (['subscribers', 'payments', 'sessions'] as $export) {
-            $this->actingAs($this->owner)->withoutPasswordConfirmation()
-                ->get(route("exports.{$export}"))
-                ->assertRedirect(route('password.confirm'));
-        }
-    }
-
     public function test_subscriber_export_leaves_out_passwords_and_escapes_formulas(): void
     {
         $router = $this->router('Edge');

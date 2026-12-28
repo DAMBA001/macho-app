@@ -23,7 +23,7 @@ Each group shows up to `EXCHANGE_SEARCH_LIMIT` results. When more match, subscri
 | `exports.payments` | `q`, `status`, `method`, `purpose`, `provider`, `subscriber_id`, `from`, `to` | `payments.export` |
 | `exports.sessions` | `from`, `to`, `q`, `type`, `mikrotik_device_id`, `subscriber_id` | `sessions.view` and `reports.view` |
 
-Downloads also use the `reconfirm` middleware. Related IDs must belong to the current workspace.
+Related IDs must belong to the current workspace.
 
 `from` and `to` are `Y-m-d` dates in the workspace timezone and include both days. Payments are filtered by creation time and sessions by start time. A session export without dates covers the last `EXCHANGE_SESSIONS_DEFAULT_DAYS` days, and one export may span at most `EXCHANGE_SESSIONS_MAX_DAYS` days. Session exports include online and ended sessions.
 
