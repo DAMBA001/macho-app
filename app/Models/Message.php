@@ -50,9 +50,24 @@ class Message extends Model
         ];
     }
 
+    /** Includes deleted subscribers, whose message history remains. */
     public function subscriber(): BelongsTo
     {
-        return $this->belongsTo(Subscriber::class, 'subscriber_id');
+        return $this->belongsTo(Subscriber::class, 'subscriber_id')->withTrashed();
+    }
+
+    public function isSimulated(): bool
+    {
+        return $this->integration?->provider === 'simulator';
+    }
+
+    public function eventLabel(): string
+    {
+        return match ($this->event) {
+            null => 'Message',
+            'manual' => str_starts_with((string) $this->dedupe_key, 'test:') ? 'Test' : 'Manual',
+            default => config('messaging.templates.'.$this->event.'.label') ?? ucfirst(str_replace('_', ' ', $this->event)),
+        };
     }
 
     public function integration(): BelongsTo
