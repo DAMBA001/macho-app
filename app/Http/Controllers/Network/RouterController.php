@@ -7,10 +7,13 @@ use App\Contracts\RouterProvisioner;
 use App\Enums\RouterConnectionStatus;
 use App\Http\Controllers\Controller;
 use App\Models\MikrotikDevice;
+use App\Models\RouterBackup;
 use App\Models\RouterOperation;
 use App\Models\Site;
 use App\Services\Network\NetworkException;
 use App\Services\Network\RouterEndpointValidator;
+use App\Services\Network\RouterHealth;
+use App\Services\Network\RouterStatusHistory;
 use App\Services\NetworkAssetRemoval;
 use App\Services\PlanLimitService;
 use Illuminate\Http\RedirectResponse;
@@ -97,7 +100,7 @@ class RouterController extends Controller
         return redirect()->route('routers.show', $router)->with('success', 'Router added. Create a setup command to connect it.');
     }
 
-    public function show(Request $request, MikrotikDevice $router): Response
+    public function show(Request $request, MikrotikDevice $router, RouterHealth $health, RouterStatusHistory $history): Response
     {
         $router->load(['site', 'routerConnection']);
         $flash = $request->session()->get('router_setup_command');
@@ -114,6 +117,11 @@ class RouterController extends Controller
                 ->latest('id')
                 ->limit(10)
                 ->get(),
+            'health' => $router->routerConnection ? $health->current($router->routerConnection) : ['reading' => null, 'error' => null],
+            'history' => $history->recent($router),
+            'backups' => $request->user()->can('routers.manage')
+                ? RouterBackup::query()->where('mikrotik_device_id', $router->id)->latest('id')->limit(10)->get()
+                : collect(),
             'timezone' => $request->user()->account->timezone ?: config('billing.defaults.timezone'),
         ]);
 

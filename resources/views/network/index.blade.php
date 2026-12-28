@@ -8,7 +8,10 @@
             </div>
 
             @can('routers.manage')
-                <a href="#add-router" class="macho-primary-action">Add router</a>
+                <div class="flex flex-wrap gap-3">
+                    <a href="{{ route('routers.alerts') }}" class="macho-secondary-action">Router alerts</a>
+                    <a href="#add-router" class="macho-primary-action">Add router</a>
+                </div>
             @endcan
         </div>
     </x-slot>

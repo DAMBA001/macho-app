@@ -56,4 +56,42 @@ return [
         'enabled' => (bool) env('NETWORK_STATUS_CHECKS', true),
     ],
 
+    'operations' => [
+        // A queued reboot older than this is dropped instead of running late.
+        'reboot_max_age_minutes' => (int) env('NETWORK_REBOOT_MAX_AGE', 10),
+        'ntp_servers' => env('NETWORK_NTP_SERVERS', 'pool.ntp.org'),
+    ],
+
+    'health' => [
+        // Seconds a CPU, memory and uptime reading stays fresh on the router page.
+        'cache_seconds' => (int) env('NETWORK_HEALTH_CACHE_SECONDS', 90),
+    ],
+
+    'backups' => [
+        'disk' => env('NETWORK_BACKUP_DISK', 'local'),
+        'max_bytes' => (int) env('NETWORK_BACKUP_MAX_BYTES', 1_000_000),
+        'keep' => (int) env('NETWORK_BACKUP_KEEP', 20),
+    ],
+
+    'logs' => [
+        'limit' => (int) env('NETWORK_LOG_LIMIT', 200),
+    ],
+
+    'alerts' => [
+        // Minimum minutes between two outage alerts for the same router.
+        'cooldown_minutes' => (int) env('NETWORK_ALERT_COOLDOWN', 15),
+        'max_recipients' => (int) env('NETWORK_ALERT_MAX_RECIPIENTS', 20),
+    ],
+
+    'history' => [
+        'limit' => (int) env('NETWORK_HISTORY_LIMIT', 20),
+        'retention_days' => (int) env('NETWORK_HISTORY_RETENTION_DAYS', 180),
+    ],
+
+    'compensation' => [
+        'max_subscribers' => (int) env('NETWORK_COMPENSATION_MAX_SUBSCRIBERS', 500),
+        'max_minutes' => (int) env('NETWORK_COMPENSATION_MAX_MINUTES', 60 * 24 * 31),
+        'preview_minutes' => (int) env('NETWORK_COMPENSATION_PREVIEW_MINUTES', 30),
+    ],
+
 ];

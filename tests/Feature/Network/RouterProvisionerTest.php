@@ -117,7 +117,7 @@ class RouterProvisionerTest extends TestCase
         $script = app(RouterSetupScript::class)->generate($connection);
 
         $this->assertStringContainsString('password="x\"; /system reset-configuration"', $script);
-        $this->assertStringContainsString('policy="read,write,test,sensitive,api"', $script);
+        $this->assertStringContainsString('policy="read,write,test,sensitive,reboot,api"', $script);
     }
 
     public function test_setup_requires_https_and_an_endpoint(): void

@@ -201,6 +201,16 @@ class WireGuardRouterProvisioner implements RouterProvisioner
                 throw new NetworkException('A service configuration is already in progress for this router.');
             }
 
+            $rebooting = RouterOperation::query()
+                ->where('mikrotik_device_id', $stored->mikrotik_device_id)
+                ->where('operation', RouterOperations::REBOOT)
+                ->whereIn('status', [RouterOperationStatus::Queued->value, RouterOperationStatus::Running->value])
+                ->exists();
+
+            if ($rebooting) {
+                throw new NetworkException('Wait for the queued reboot before configuring services.');
+            }
+
             $operation = RouterOperation::query()->create([
                 'account_id' => $stored->account_id,
                 'mikrotik_device_id' => $stored->mikrotik_device_id,

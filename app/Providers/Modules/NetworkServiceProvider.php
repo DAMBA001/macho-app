@@ -4,19 +4,27 @@ namespace App\Providers\Modules;
 
 use App\Contracts\RouterClient;
 use App\Contracts\RouterProvisioner;
+use App\Events\RouterCameOnline;
+use App\Events\RouterWentOffline;
 use App\Jobs\Network\CheckRouterConnection;
+use App\Listeners\Network\RecordRouterStatus;
 use App\Models\MikrotikDevice;
+use App\Models\RouterBackup;
 use App\Services\Network\ApiRouterClient;
 use App\Services\Network\CommandTunnelPeerManager;
 use App\Services\Network\FakeRouterClient;
 use App\Services\Network\FakeTunnelPeerManager;
 use App\Services\Network\NetworkException;
+use App\Services\Network\RouterBackups;
+use App\Services\Network\RouterStatusHistory;
 use App\Services\Network\TunnelPeerManager;
 use App\Services\Network\WireGuardRouterProvisioner;
 use App\Tenancy\TenantContext;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 
@@ -57,6 +65,22 @@ class NetworkServiceProvider extends ServiceProvider
             max(1, (int) config('network.setup.rate_limit_per_minute', 10))
         )->by('router-setup:'.$request->ip()));
 
+        RateLimiter::for('router-operations', fn (Request $request): Limit => Limit::perMinute(20)
+            ->by('router-operations:'.$request->route()?->getName().':'.$request->user()?->getAuthIdentifier()));
+
+        Event::listen(RouterWentOffline::class, [RecordRouterStatus::class, 'offline']);
+        Event::listen(RouterCameOnline::class, [RecordRouterStatus::class, 'online']);
+
+        MikrotikDevice::deleting(function (MikrotikDevice $device): void {
+            $backups = app(TenantContext::class)->runAs((int) $device->account_id, fn () => RouterBackup::query()
+                ->where('mikrotik_device_id', $device->id)
+                ->get());
+
+            if ($backups->isNotEmpty()) {
+                DB::afterCommit(fn () => $backups->each(fn (RouterBackup $backup) => app(RouterBackups::class)->deleteFile($backup)));
+            }
+        });
+
         MikrotikDevice::updating(function (MikrotikDevice $device): void {
             if ($device->isDirty(['host', 'ssh_port']) && ! $device->isDirty('ssh_host_key')) {
                 $device->ssh_host_key = null;
@@ -70,6 +94,9 @@ class NetworkServiceProvider extends ServiceProvider
                     $this->app->make(TunnelPeerManager::class),
                 ))->name('network:check-router-connections')->everyMinute()->withoutOverlapping(10)->onOneServer();
             }
+
+            $schedule->call(fn () => RouterStatusHistory::prune($this->app->make(TenantContext::class)))
+                ->name('network:prune-router-history')->daily()->onOneServer();
         });
     }
 

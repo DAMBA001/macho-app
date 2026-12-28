@@ -13,7 +13,12 @@
                 <h2 class="mt-1 text-2xl font-black tracking-tight leading-tight">{{ $router->name }}</h2>
                 <p class="mt-2 text-sm">{{ $router->site?->name }} · {{ $router->host }}</p>
             </div>
-            <a href="{{ route('routers.index') }}" class="macho-secondary-action">All routers</a>
+            <div class="flex flex-wrap gap-3">
+                @can('subscribers.change_expiry')
+                    <a href="{{ route('routers.compensation.create', $router) }}" class="macho-secondary-action">Outage compensation</a>
+                @endcan
+                <a href="{{ route('routers.index') }}" class="macho-secondary-action">All routers</a>
+            </div>
         </div>
     </x-slot>
 
@@ -116,6 +121,10 @@
                 </x-ui.card>
             </div>
 
+            @if ($connection)
+                @include('network.partials.operations')
+            @endif
+
             @can('routers.manage')
                 <div class="grid gap-6 lg:grid-cols-2">
                     <x-ui.card title="{{ $connection ? 'Reconnect router' : 'Connect router' }}" subtitle="Creates a one-time RouterOS 7 command that sets up the tunnel, a management user and the RADIUS client.">
@@ -212,7 +221,7 @@
                         @foreach ($operations as $operation)
                             <li class="py-3">
                                 <div class="flex flex-wrap items-center gap-3">
-                                    <span class="font-semibold">{{ $operation->operation === 'configure_services' ? 'Configure services' : ucfirst(str_replace('_', ' ', $operation->operation)) }}</span>
+                                    <span class="font-semibold">{{ \App\Services\Network\RouterOperations::label($operation->operation) }}</span>
                                     <x-ui.status-badge :status="match ($operation->status->value) { 'succeeded' => 'success', 'failed' => 'failed', default => 'pending' }">{{ ucfirst($operation->status->value) }}</x-ui.status-badge>
                                     <span class="text-xs text-slate-500">{{ $time($operation->created_at) }}</span>
                                 </div>
@@ -228,7 +237,38 @@
                 </x-ui.table-shell>
             @endif
 
+            @include('network.partials.history')
+
             @can('routers.manage')
+                @if ($connection || $backups->isNotEmpty())
+                    <x-ui.table-shell title="Configuration backups" subtitle="On-demand exports of the router configuration. Passwords, keys and script bodies are left out.">
+                        @if ($connection && $downloaded && $online)
+                            <form method="POST" action="{{ route('routers.backups.store', $router) }}" class="mb-4">
+                                @csrf
+                                <button type="submit" class="macho-secondary-action">Create backup</button>
+                            </form>
+                        @else
+                            <p class="mb-4 text-sm text-slate-500">A backup can be created once the router is online.</p>
+                        @endif
+
+                        @if ($backups->isEmpty())
+                            <p class="text-sm text-slate-500">No backups yet.</p>
+                        @else
+                            <ul class="divide-y divide-slate-100 text-sm">
+                                @foreach ($backups as $backup)
+                                    <li class="flex flex-wrap items-center justify-between gap-3 py-3">
+                                        <span>
+                                            <span class="font-semibold">{{ $time($backup->created_at) }}</span>
+                                            <span class="ml-2 text-xs text-slate-500">{{ number_format($backup->size_bytes / 1000, 1) }} kB</span>
+                                        </span>
+                                        <a href="{{ route('routers.backups.download', [$router, $backup->id]) }}" class="macho-inline-link">Download</a>
+                                    </li>
+                                @endforeach
+                            </ul>
+                        @endif
+                    </x-ui.table-shell>
+                @endif
+
                 @if ($connection)
                     <x-ui.card title="Release tunnel" subtitle="Removes this router from the tunnel server and frees its address. The router record stays." x-data="{ confirming: false }">
                         <button type="button" x-show="!confirming" @click="confirming = true" class="macho-secondary-action">Release tunnel</button>
