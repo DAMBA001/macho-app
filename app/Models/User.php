@@ -2,11 +2,12 @@
 
 namespace App\Models;
 
+use App\Enums\Permission;
+use App\Enums\Role;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
-use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class User extends Authenticatable
 {
@@ -33,6 +34,8 @@ class User extends Authenticatable
     protected $hidden = [
         'password',
         'remember_token',
+        'two_factor_secret',
+        'two_factor_recovery_codes',
     ];
 
     /**
@@ -42,6 +45,11 @@ class User extends Authenticatable
         'email_verified_at' => 'datetime',
         'password'          => 'hashed',
         'last_login_at'     => 'datetime',
+        'is_active' => 'boolean',
+        'is_platform_admin' => 'boolean',
+        'two_factor_secret' => 'encrypted',
+        'two_factor_recovery_codes' => 'encrypted:array',
+        'two_factor_confirmed_at' => 'datetime',
     ];
 
     // ── RELATIONSHIPS ──────────────────────────────────────────
@@ -69,6 +77,22 @@ class User extends Authenticatable
         }
 
         return $currentRole === $role;
+    }
+
+    /**
+     * Whether this user's role grants a billing permission.
+     * Unknown roles and inactive users get nothing.
+     */
+    public function hasPermission(Permission|string $permission): bool
+    {
+        $permission = $permission instanceof Permission ? $permission : Permission::tryFrom($permission);
+        $role = Role::tryFrom((string) $this->role);
+
+        if ($permission === null || $role === null || $this->is_active === false) {
+            return false;
+        }
+
+        return $role->allows($permission);
     }
 
     /**

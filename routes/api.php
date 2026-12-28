@@ -5,3 +5,7 @@ use Illuminate\Support\Facades\Route;
 
 Route::post('/v1/mikrotik/{mikrotikDevice}/snapshots', [MikrotikPushSnapshotController::class, 'store'])
     ->name('api.mikrotik.snapshots.store');
+
+require __DIR__.'/public/api-callbacks.php';
+require __DIR__.'/public/api-developer.php';
+require __DIR__.'/public/api-network.php';

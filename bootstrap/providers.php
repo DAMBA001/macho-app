@@ -1,7 +1,33 @@
 <?php
 
 use App\Providers\AppServiceProvider;
+use App\Providers\BillingServiceProvider;
+use App\Providers\Modules\DeveloperServiceProvider;
+use App\Providers\Modules\FoundationServiceProvider;
+use App\Providers\Modules\HotspotServiceProvider;
+use App\Providers\Modules\InvoicingServiceProvider;
+use App\Providers\Modules\MessagingServiceProvider;
+use App\Providers\Modules\NetworkServiceProvider;
+use App\Providers\Modules\OperationsServiceProvider;
+use App\Providers\Modules\PaymentsServiceProvider;
+use App\Providers\Modules\PortalServiceProvider;
+use App\Providers\Modules\ReportingServiceProvider;
+use App\Providers\Modules\SubscribersServiceProvider;
+use App\Providers\Modules\WorkspaceServiceProvider;
 
 return [
     AppServiceProvider::class,
+    BillingServiceProvider::class,
+    FoundationServiceProvider::class,
+    WorkspaceServiceProvider::class,
+    SubscribersServiceProvider::class,
+    NetworkServiceProvider::class,
+    PaymentsServiceProvider::class,
+    MessagingServiceProvider::class,
+    InvoicingServiceProvider::class,
+    HotspotServiceProvider::class,
+    PortalServiceProvider::class,
+    OperationsServiceProvider::class,
+    ReportingServiceProvider::class,
+    DeveloperServiceProvider::class,
 ];

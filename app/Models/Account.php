@@ -3,9 +3,9 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
-use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Account extends Model
 {
@@ -21,6 +21,27 @@ class Account extends Model
         'phone',
         'email',
         'status',
+        'slug',
+        'country_code',
+        'timezone',
+        'currency',
+        'brand_name',
+        'logo_path',
+        'brand_color',
+        'support_phone',
+        'support_email',
+        'terms',
+        'settings',
+    ];
+
+    protected $attributes = [
+        'country_code' => 'UG',
+        'timezone' => 'Africa/Kampala',
+        'currency' => 'UGX',
+    ];
+
+    protected $casts = [
+        'settings' => 'array',
     ];
 
     // ── RELATIONSHIPS ──────────────────────────────────────────
@@ -111,7 +132,27 @@ class Account extends Model
         return $this->hasMany(PushMonitoringFieldTrial::class);
     }
 
+    public function packages(): HasMany
+    {
+        return $this->hasMany(Package::class);
+    }
+
+    public function subscribers(): HasMany
+    {
+        return $this->hasMany(Subscriber::class);
+    }
+
+    public function integrations(): HasMany
+    {
+        return $this->hasMany(Integration::class);
+    }
+
     // ── HELPER METHODS ─────────────────────────────────────────
+
+    public function setting(string $key, mixed $default = null): mixed
+    {
+        return data_get($this->settings ?? [], $key, $default);
+    }
 
     /**
      * Check if this account is on an active or trial subscription.
