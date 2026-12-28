@@ -1,6 +1,6 @@
 @php
     $when = fn ($date) => $date?->setTimezone($timezone)->format('j M Y, H:i') ?? 'No expiry';
-    $typeLabel = $subscriber->type === \App\Enums\SubscriberType::Pppoe ? 'PPPoE' : ucfirst($subscriber->type->value);
+    $typeLabel = match ($subscriber->type) { \App\Enums\SubscriberType::Pppoe => 'PPPoE', \App\Enums\SubscriberType::Binding => 'IP/MAC binding', default => ucfirst($subscriber->type->value) };
     $details = [
         'Account number' => $subscriber->account_number,
         'Username' => $subscriber->username,
@@ -13,6 +13,18 @@
         'Address' => $subscriber->address,
         'Expires' => $when($subscriber->expires_at),
     ];
+    if ($subscriber->type === \App\Enums\SubscriberType::Pppoe || $subscriber->static_ip) {
+        $details[$subscriber->type === \App\Enums\SubscriberType::Binding ? 'IP address' : 'Static IP'] = $subscriber->static_ip;
+    }
+    if ($subscriber->type === \App\Enums\SubscriberType::Binding || $subscriber->mac_address) {
+        $details['MAC address'] = $subscriber->mac_address;
+    }
+    $used = (int) $subscriber->data_used_bytes;
+    $details['Data used'] = ($used >= 1_000_000_000 ? number_format($used / 1_000_000_000, 2).' GB' : number_format($used / 1_000_000, 1).' MB')
+        .($subscriber->usage_period_started_at ? ' since '.$when($subscriber->usage_period_started_at) : '');
+    if ($subscriber->status === \App\Enums\SubscriberStatus::Paused && $subscriber->paused_until) {
+        $details['Paused until'] = $when($subscriber->paused_until);
+    }
 @endphp
 
 <x-app-layout>
@@ -38,6 +50,10 @@
                 <x-ui.alert-banner>{{ session('success') }}</x-ui.alert-banner>
             @endif
 
+            @if (session('error'))
+                <x-ui.alert-banner tone="danger">{{ session('error') }}</x-ui.alert-banner>
+            @endif
+
             <div class="grid grid-cols-1 gap-6 lg:grid-cols-3">
                 <div class="min-w-0 space-y-6 lg:col-span-2">
                     <x-ui.card title="Details" :subtitle="'Times shown in '.$timezone">
@@ -53,20 +69,30 @@
                                 </div>
                             @endforeach
                         </dl>
+                        @if ($links !== [])
+                            <nav class="mt-6 flex flex-wrap gap-3 border-t border-slate-100 pt-4" aria-label="Related records">
+                                @foreach ($links as $label => $href)
+                                    <a href="{{ $href }}" class="macho-secondary-action">{{ $label }}</a>
+                                @endforeach
+                            </nav>
+                        @endif
                     </x-ui.card>
+
+                    @if ($binding !== null)
+                        @include('subscribers.partials.binding')
+                    @endif
 
                     <x-ui.table-shell title="Recent expiry changes">
                         @if ($extensions->isEmpty())
                             <p class="text-sm text-slate-500">No expiry changes yet.</p>
                         @else
                             <div class="macho-table">
-                                <table class="w-full">
+                                <table class="w-full" style="min-width: 0">
                                     <thead>
                                         <tr>
                                             <th>When</th>
                                             <th>Change</th>
                                             <th>New expiry</th>
-                                            <th>Reason</th>
                                         </tr>
                                     </thead>
                                     <tbody>
@@ -76,9 +102,13 @@
                                                     {{ $when($extension->created_at) }}
                                                     <div class="text-xs text-slate-500">{{ $extension->user?->name ?? 'System' }}</div>
                                                 </td>
-                                                <td>{{ ucfirst($extension->reason->value) }}</td>
+                                                <td>
+                                                    {{ ucfirst($extension->reason->value) }}
+                                                    @if ($extension->note)
+                                                        <div class="whitespace-normal text-xs text-slate-500">{{ $extension->note }}</div>
+                                                    @endif
+                                                </td>
                                                 <td class="whitespace-nowrap">{{ $when($extension->new_expires_at) }}</td>
-                                                <td>{{ $extension->note ?? '—' }}</td>
                                             </tr>
                                         @endforeach
                                     </tbody>
@@ -112,7 +142,13 @@
                         </x-ui.card>
                     @endif
 
+                    @can('subscribers.update')
+                        @include('subscribers.partials.lifecycle')
+                    @endcan
+
                     @can('subscribers.change_expiry')
+                        @include('subscribers.partials.compensate')
+
                         <x-ui.card title="Change expiry" :subtitle="'Enter the time in '.$timezone">
                             <form method="POST" action="{{ route('subscribers.expiry', $subscriber) }}" class="space-y-4" x-data="{ none: @js((bool) old('no_expiry')) }">
                                 @csrf
@@ -138,6 +174,12 @@
                     @endcan
                 </div>
             </div>
+
+            @can('subscribers.delete')
+                <x-ui.delete-panel :action="route('subscribers.destroy', $subscriber)" title="Delete subscriber"
+                    message="Removes this subscriber and ends their access. Payments and service history are kept."
+                    label="Delete subscriber" />
+            @endcan
         </div>
     </div>
 </x-app-layout>

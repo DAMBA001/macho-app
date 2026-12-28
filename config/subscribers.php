@@ -16,6 +16,16 @@ return [
 
     'max_compensation_minutes' => 60 * 24 * 366,
 
+    'bindings' => [
+        // Prefix of the comment that marks this platform's IP bindings on a router.
+        'comment_prefix' => env('SUBSCRIBER_BINDING_COMMENT_PREFIX', 'macho-billing-binding'),
+        'attempts' => (int) env('SUBSCRIBER_BINDING_ATTEMPTS', 3),
+        'retry_seconds' => (int) env('SUBSCRIBER_BINDING_RETRY_SECONDS', 30),
+        // Check every minute that bindings on routers follow subscriber access.
+        'reconcile' => (bool) env('SUBSCRIBER_BINDING_RECONCILE', true),
+        'recent_operations' => 5,
+    ],
+
     /*
      * International calling codes used to turn local phone numbers into E.164.
      * Numbers from other countries must be entered with their + prefix.

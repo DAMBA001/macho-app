@@ -12,23 +12,32 @@ use App\Models\MikrotikDevice;
 use App\Models\Package;
 use App\Models\Site;
 use App\Models\Subscriber;
+use App\Services\Subscribers\BindingManager;
 use App\Services\Subscribers\SubscriberPackages;
 use App\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class SubscriberController extends Controller
 {
-    private const TYPES = [SubscriberType::Pppoe, SubscriberType::Hotspot];
+    private const TYPES = [SubscriberType::Pppoe, SubscriberType::Hotspot, SubscriberType::Binding];
+
+    private const LINKS = [
+        'Payments' => ['payments.index', Permission::PaymentsView],
+        'Sessions' => ['sessions.index', Permission::SessionsView],
+        'Messages' => ['messages.index', Permission::MessagesView],
+    ];
 
     public function __construct(
         private readonly SubscriberService $subscribers,
         private readonly SubscriberPackages $packages,
         private readonly TenantContext $tenant,
+        private readonly BindingManager $bindings,
     ) {}
 
     public function index(Request $request): View
@@ -57,7 +66,7 @@ class SubscriberController extends Controller
             $term = '%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], Str::lower($search)).'%';
 
             $query->where(function ($query) use ($term, $search) {
-                foreach (['name', 'username', 'account_number', 'phone', 'email'] as $column) {
+                foreach (['name', 'username', 'account_number', 'phone', 'email', 'static_ip', 'mac_address'] as $column) {
                     $query->orWhereRaw("LOWER({$column}) LIKE ? ESCAPE '!'", [$term]);
                 }
 
@@ -71,9 +80,7 @@ class SubscriberController extends Controller
         return view('subscribers.index', [
             'subscribers' => $query->latest('id')->paginate((int) config('subscribers.per_page'))->withQueryString(),
             'filters' => $filters,
-            'types' => Subscriber::query()->where('type', SubscriberType::Binding->value)->exists()
-                ? SubscriberType::cases()
-                : self::TYPES,
+            'types' => self::TYPES,
             'statuses' => SubscriberStatus::cases(),
             'packages' => Package::withTrashed()->orderBy('name')->get(['id', 'name', 'deleted_at']),
             'routers' => MikrotikDevice::query()->orderBy('name')->get(['id', 'name']),
@@ -108,7 +115,13 @@ class SubscriberController extends Controller
                 ->latest('id')
                 ->limit((int) config('subscribers.recent_extensions'))
                 ->get(),
-            'credentials' => $canViewCredentials ? ['password' => $subscriber->access_password] : null,
+            'credentials' => $canViewCredentials && $subscriber->type !== SubscriberType::Binding ? ['password' => $subscriber->access_password] : null,
+            'binding' => $subscriber->type === SubscriberType::Binding ? [
+                'operations' => $this->bindings->recent($subscriber),
+                'managed' => $subscriber->mikrotik_device_id !== null
+                    && $this->bindings->isManaged($this->bindings->connection((int) $subscriber->mikrotik_device_id)),
+            ] : null,
+            'links' => $this->links($request, $subscriber),
             'timezone' => $this->timezone($this->tenant->account()),
         ]);
     }
@@ -147,7 +160,7 @@ class SubscriberController extends Controller
     private function validated(Request $request, ?Subscriber $subscriber): array
     {
         $account = $this->tenant->account();
-        $types = array_map(fn (SubscriberType $type) => $type->value, $this->typesFor($subscriber));
+        $types = array_map(fn (SubscriberType $type) => $type->value, self::TYPES);
 
         $rules = [
             'type' => ['required', Rule::in($types)],
@@ -161,14 +174,39 @@ class SubscriberController extends Controller
             'mikrotik_device_id' => ['nullable', 'integer', $this->owned('mikrotik_devices', $account)],
         ];
 
-        if ($subscriber === null || $request->user()->can(Permission::SubscribersViewCredentials->value)) {
+        $type = SubscriberType::tryFrom(is_string($request->input('type')) ? $request->input('type') : '');
+
+        if ($type !== SubscriberType::Binding && ($subscriber === null || $request->user()->can(Permission::SubscribersViewCredentials->value))) {
             $rules['access_password'] = ['nullable', 'string', 'min:4', 'max:64'];
         }
 
-        $data = $request->validate($rules);
+        $data = $request->validate($rules + [
+            'static_ip' => ['nullable', 'string', 'max:45'],
+            'mac_address' => ['nullable', 'string', 'max:32'],
+        ]);
 
         foreach (array_keys($rules) as $field) {
             $data[$field] ??= null;
+        }
+
+        $typeChanged = $subscriber !== null && $subscriber->type !== $type;
+
+        if ($type === SubscriberType::Hotspot) {
+            unset($data['static_ip']);
+
+            if ($typeChanged && $subscriber->static_ip !== null) {
+                $data['static_ip'] = null;
+            }
+        } elseif ($typeChanged && ! array_key_exists('static_ip', $data) && $subscriber->static_ip !== null) {
+            $data['static_ip'] = null;
+        }
+
+        if ($type !== SubscriberType::Binding) {
+            unset($data['mac_address']);
+
+            if ($typeChanged && $subscriber->type === SubscriberType::Binding && $subscriber->mac_address !== null) {
+                $data['mac_address'] = null;
+            }
         }
 
         return $data;
@@ -177,7 +215,7 @@ class SubscriberController extends Controller
     private function formData(?Subscriber $subscriber): array
     {
         $account = $this->tenant->account();
-        $types = $this->typesFor($subscriber);
+        $types = self::TYPES;
 
         $packages = $this->packages->assignable($account->id)
             ->filter(fn (Package $package) => collect($types)->contains(fn (SubscriberType $type) => $package->supports($type)))
@@ -201,19 +239,24 @@ class SubscriberController extends Controller
             'types' => $types,
             'packageOptions' => $options,
             'routers' => MikrotikDevice::query()->orderBy('name')->get(['id', 'name', 'site_id']),
+            'managedRouters' => $this->bindings->managedRouterIds(),
             'sites' => Site::query()->orderBy('name')->get(['id', 'name']),
             'callingCode' => config('subscribers.calling_codes.'.strtoupper((string) $account->country_code)),
         ];
     }
 
-    /** @return list<SubscriberType> */
-    private function typesFor(?Subscriber $subscriber): array
+    /** @return array<string, string> */
+    private function links(Request $request, Subscriber $subscriber): array
     {
-        if ($subscriber !== null && ! in_array($subscriber->type, self::TYPES, true)) {
-            return [$subscriber->type];
+        $links = [];
+
+        foreach (self::LINKS as $label => [$route, $permission]) {
+            if (Route::has($route) && $request->user()->can($permission->value)) {
+                $links[$label] = route($route, ['subscriber_id' => $subscriber->id]);
+            }
         }
 
-        return self::TYPES;
+        return $links;
     }
 
     private function owned(string $table, Account $account): mixed

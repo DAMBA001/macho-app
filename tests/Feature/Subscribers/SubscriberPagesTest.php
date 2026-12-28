@@ -118,7 +118,7 @@ class SubscriberPagesTest extends TestCase
         $this->assertNull($updated->phone);
     }
 
-    public function test_hotspot_subscribers_can_be_created_and_bindings_cannot(): void
+    public function test_hotspot_subscribers_can_be_created_and_bindings_need_a_router(): void
     {
         $hotspot = app(TenantContext::class)->runAs($this->account, fn () => Package::factory()->hotspot()->create());
 
@@ -127,7 +127,7 @@ class SubscriberPagesTest extends TestCase
             ->assertSessionHasNoErrors();
 
         $this->post(route('subscribers.store'), ['type' => 'binding', 'name' => 'Camera'])
-            ->assertSessionHasErrors('type');
+            ->assertSessionHasErrors('mikrotik_device_id');
     }
 
     public function test_form_validation_errors_are_shown_without_keeping_the_password(): void

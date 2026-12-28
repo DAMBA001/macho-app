@@ -2,7 +2,7 @@
     $editing = $subscriber !== null;
     $value = fn (string $field, $default = '') => old($field, $editing ? ($subscriber->{$field} ?? '') : $default);
     $type = old('type', $editing ? $subscriber->type->value : $types[0]->value);
-    $typeLabel = fn ($type) => $type === \App\Enums\SubscriberType::Pppoe ? 'PPPoE' : ucfirst($type->value);
+    $typeLabel = fn ($type) => match ($type) { \App\Enums\SubscriberType::Pppoe => 'PPPoE', \App\Enums\SubscriberType::Binding => 'IP/MAC binding', default => ucfirst($type->value) };
     $select = 'mt-1 block w-full';
     $state = [
         'type' => (string) $type,
@@ -57,12 +57,15 @@
 
             <div>
                 <x-input-label for="mikrotik_device_id" value="Router" />
-                <select id="mikrotik_device_id" name="mikrotik_device_id" class="{{ $select }}" x-model="router" @change="sync()">
+                <select id="mikrotik_device_id" name="mikrotik_device_id" class="{{ $select }}" x-model="router" @change="sync()" x-bind:required="type === 'binding'">
                     <option value="">No router</option>
                     @foreach ($routers as $router)
-                        <option value="{{ $router->id }}" @selected((string) $value('mikrotik_device_id') === (string) $router->id)>{{ $router->name }}</option>
+                        <option value="{{ $router->id }}" @selected((string) $value('mikrotik_device_id') === (string) $router->id)>{{ $router->name }}{{ in_array($router->id, $managedRouters, true) ? ' (managed)' : '' }}</option>
                     @endforeach
                 </select>
+                <p class="macho-form-help" x-show="type === 'binding'" @if ($type !== 'binding') style="display: none" @endif>
+                    {{ $managedRouters === [] ? 'No router has a managed connection yet. Set one up on the Routers page first.' : 'Bindings need a managed router.' }}
+                </p>
                 <x-input-error :messages="$errors->get('mikrotik_device_id')" class="mt-2" />
             </div>
 
@@ -80,6 +83,25 @@
             </div>
         </div>
     </x-ui.card>
+
+    <div x-show="type === 'pppoe' || type === 'binding'" @if (! in_array($type, ['pppoe', 'binding'], true)) style="display: none" @endif>
+        <x-ui.card title="Network address">
+            <div class="grid gap-4 sm:grid-cols-2">
+                <div x-show="type === 'binding'" @if ($type !== 'binding') style="display: none" @endif>
+                    <x-input-label for="mac_address" value="MAC address" />
+                    <x-text-input id="mac_address" name="mac_address" type="text" class="mt-1 block w-full font-mono" :value="$value('mac_address')" maxlength="32" placeholder="AA:BB:CC:DD:EE:FF" autocomplete="off" x-bind:disabled="type !== 'binding'" />
+                    <p class="macho-form-help">The device's MAC address.</p>
+                    <x-input-error :messages="$errors->get('mac_address')" class="mt-2" />
+                </div>
+                <div>
+                    <x-input-label for="static_ip"><span x-text="type === 'binding' ? 'IP address' : 'Static IP'">{{ $type === 'binding' ? 'IP address' : 'Static IP' }}</span></x-input-label>
+                    <x-text-input id="static_ip" name="static_ip" type="text" class="mt-1 block w-full font-mono" :value="$value('static_ip')" maxlength="45" placeholder="10.10.0.50" autocomplete="off" x-bind:disabled="type === 'hotspot'" />
+                    <p class="macho-form-help" x-text="type === 'binding' ? 'Optional with a MAC address. Enter at least one of the two.' : 'Optional. Must be unique on this router.'">{{ $type === 'binding' ? 'Optional with a MAC address. Enter at least one of the two.' : 'Optional. Must be unique on this router.' }}</p>
+                    <x-input-error :messages="$errors->get('static_ip')" class="mt-2" />
+                </div>
+            </div>
+        </x-ui.card>
+    </div>
 
     <x-ui.card title="Customer">
         <div class="grid gap-4 sm:grid-cols-2">
@@ -135,9 +157,9 @@
             </div>
 
             @if (! $editing || auth()->user()->can('subscribers.view_credentials'))
-                <div>
+                <div x-show="type !== 'binding'" @if ($type === 'binding') style="display: none" @endif>
                     <x-input-label for="access_password" :value="$editing ? 'New password' : 'Password'" />
-                    <x-text-input id="access_password" name="access_password" type="password" class="mt-1 block w-full" minlength="4" maxlength="64" autocomplete="new-password" />
+                    <x-text-input id="access_password" name="access_password" type="password" class="mt-1 block w-full" minlength="4" maxlength="64" autocomplete="new-password" x-bind:disabled="type === 'binding'" />
                     <p class="macho-form-help">{{ $editing ? 'Leave blank to keep the current password.' : 'Leave blank to generate a password.' }}</p>
                     <x-input-error :messages="$errors->get('access_password')" class="mt-2" />
                 </div>
@@ -146,7 +168,10 @@
     </x-ui.card>
 
     @unless ($editing)
-        <x-ui.alert-banner tone="warning">New subscribers have no active time until they are renewed or given an expiry.</x-ui.alert-banner>
+        <x-ui.alert-banner tone="warning">
+            New subscribers have no active time until they are renewed or given an expiry.
+            <span x-show="type === 'binding'" @if ($type !== 'binding') style="display: none" @endif>The binding is pushed to the router once access starts.</span>
+        </x-ui.alert-banner>
     @endunless
 
     <div class="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
