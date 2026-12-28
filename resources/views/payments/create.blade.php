@@ -116,7 +116,7 @@
                         <div>
                             <x-input-label for="amount" :value="'Amount ('.$currency.')'" />
                             <x-text-input id="amount" name="amount" type="text" inputmode="decimal" class="mt-1 block w-full" required maxlength="24"
-                                :value="$state['amount']" x-model="amount" />
+                                :value="$state['amount']" x-model="amount" @focus="$nextTick(() => $el.select())" />
                             <x-input-error :messages="$errors->get('amount')" class="mt-2" />
                         </div>
 

@@ -98,7 +98,7 @@
                                     <tbody>
                                         @foreach ($extensions as $extension)
                                             <tr>
-                                                <td class="whitespace-nowrap">
+                                                <td class="sm:whitespace-nowrap">
                                                     {{ $when($extension->created_at) }}
                                                     <div class="text-xs text-slate-500">{{ $extension->user?->name ?? 'System' }}</div>
                                                 </td>
@@ -108,7 +108,7 @@
                                                         <div class="whitespace-normal text-xs text-slate-500">{{ $extension->note }}</div>
                                                     @endif
                                                 </td>
-                                                <td class="whitespace-nowrap">{{ $when($extension->new_expires_at) }}</td>
+                                                <td class="sm:whitespace-nowrap">{{ $when($extension->new_expires_at) }}</td>
                                             </tr>
                                         @endforeach
                                     </tbody>

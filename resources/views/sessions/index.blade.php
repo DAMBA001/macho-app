@@ -111,13 +111,12 @@
                         <x-ui.empty-state label="Sessions" title="Nobody is online" message="Subscribers appear here when they connect through one of your routers." />
                     @endif
                 @else
-                    <div class="macho-table">
-                        <table class="w-full" style="min-width: 60rem">
+                    <div class="macho-table macho-table-stacked">
+                        <table class="w-full">
                             <thead>
                                 <tr>
                                     <th>Subscriber</th>
-                                    <th>Package</th>
-                                    <th>Router</th>
+                                    <th>Connection</th>
                                     <th>Address</th>
                                     <th>Started</th>
                                     <th>Usage</th>
@@ -139,23 +138,25 @@
                                             @endif
                                             <div class="text-xs text-slate-500">{{ $session->username }}@if ($owner) · {{ $format::type($owner->type) }}@endif</div>
                                         </td>
-                                        <td>{{ $owner?->package ? $owner->package->name.($owner->package->trashed() ? ' (archived)' : '') : '—' }}</td>
-                                        <td>{{ $session->router?->name ?? '—' }}</td>
-                                        <td>
+                                        <td data-label="Connection">
+                                            {{ $session->router?->name ?? '—' }}
+                                            <div class="text-xs text-slate-500">{{ $owner?->package ? $owner->package->name.($owner->package->trashed() ? ' (archived)' : '') : '—' }}</div>
+                                        </td>
+                                        <td data-label="Address">
                                             <span class="macho-id">{{ $session->framed_ip ?? '—' }}</span>
                                             @if ($session->mac_address)
                                                 <div class="macho-id text-slate-500">{{ $session->mac_address }}</div>
                                             @endif
                                         </td>
-                                        <td class="whitespace-nowrap">
+                                        <td class="whitespace-nowrap" data-label="Started">
                                             {{ $time($session->started_at) }}
                                             <div class="text-xs text-slate-500">{{ $format::duration($session->started_at, $session->stopped_at) }}</div>
                                         </td>
-                                        <td class="whitespace-nowrap">
+                                        <td class="whitespace-nowrap" data-label="Usage">
                                             <div>↓ {{ $format::bytes($session->download_bytes) }}</div>
                                             <div class="text-xs text-slate-500">↑ {{ $format::bytes($session->upload_bytes) }}</div>
                                         </td>
-                                        <td class="whitespace-nowrap">
+                                        <td class="whitespace-nowrap" data-label="Status">
                                             @if ($session->stopped_at === null)
                                                 <x-ui.status-badge status="online" />
                                             @else
@@ -164,9 +165,9 @@
                                             @endif
                                         </td>
                                         @if ($canManage)
-                                            <td class="whitespace-nowrap text-right">
+                                            <td class="whitespace-nowrap xl:text-right">
                                                 @if ($session->stopped_at === null)
-                                                    <div x-data="{ confirming: false }" class="flex items-center justify-end gap-2">
+                                                    <div x-data="{ confirming: false }" class="flex items-center justify-start gap-2 xl:justify-end">
                                                         <button type="button" x-show="!confirming" @click="confirming = true" class="macho-secondary-action !px-3 !py-1.5" aria-label="Disconnect {{ $session->username }}">Disconnect</button>
                                                         <form method="POST" action="{{ route('sessions.disconnect', $session) }}" x-show="confirming" x-cloak class="flex items-center gap-2">
                                                             @csrf
@@ -177,7 +178,7 @@
                                                                 <input type="hidden" name="page" value="{{ $sessions->currentPage() }}">
                                                             @endif
                                                             <button type="submit" class="macho-danger-action !px-3 !py-1.5">Confirm</button>
-                                                            <button type="button" @click="confirming = false" class="macho-inline-link text-sm">Cancel</button>
+                                                            <button type="button" @click="confirming = false" class="macho-inline-link whitespace-nowrap text-sm">Cancel</button>
                                                         </form>
                                                     </div>
                                                 @endif
@@ -196,7 +197,7 @@
                 @if ($refusals->isEmpty())
                     <x-ui.empty-state label="Refused logins" title="No refused logins" message="Logins your routers turn away will be listed here with the reason." />
                 @else
-                    <div class="macho-table">
+                    <div class="macho-table macho-table-stacked">
                         <table class="w-full">
                             <thead>
                                 <tr>
@@ -210,8 +211,8 @@
                             <tbody>
                                 @foreach ($refusals as $attempt)
                                     <tr>
-                                        <td class="whitespace-nowrap">{{ $time($attempt->created_at) }}</td>
-                                        <td>
+                                        <td class="whitespace-nowrap" data-label="When">{{ $time($attempt->created_at) }}</td>
+                                        <td data-label="Username">
                                             @if ($attempt->subscriber && $canViewSubscribers && ! $attempt->subscriber->trashed())
                                                 <a href="{{ route('subscribers.show', $attempt->subscriber) }}" class="macho-inline-link">{{ $attempt->username }}</a>
                                                 <div class="text-xs text-slate-500">{{ $attempt->subscriber->name }}</div>
@@ -219,9 +220,9 @@
                                                 <span class="font-bold text-slate-950">{{ $attempt->username }}</span>
                                             @endif
                                         </td>
-                                        <td><x-ui.status-badge status="failed">{{ $format::reason($attempt->reason) }}</x-ui.status-badge></td>
-                                        <td>{{ $attempt->router?->name ?? '—' }}</td>
-                                        <td><span class="macho-id">{{ $attempt->mac_address ?? '—' }}</span></td>
+                                        <td data-label="Reason"><x-ui.status-badge status="failed">{{ $format::reason($attempt->reason) }}</x-ui.status-badge></td>
+                                        <td data-label="Router">{{ $attempt->router?->name ?? '—' }}</td>
+                                        <td data-label="MAC address"><span class="macho-id">{{ $attempt->mac_address ?? '—' }}</span></td>
                                     </tr>
                                 @endforeach
                             </tbody>
