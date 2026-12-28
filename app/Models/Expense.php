@@ -3,12 +3,16 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToAccount;
+use App\Support\Money;
+use Database\Factories\ExpenseFactory;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Expense extends Model
 {
-    use BelongsToAccount;
+    /** @use HasFactory<ExpenseFactory> */
+    use BelongsToAccount, HasFactory;
 
     protected $fillable = [
         'account_id',
@@ -21,6 +25,14 @@ class Expense extends Model
         'method',
         'reference',
         'incurred_at',
+        'receipt_path',
+        'receipt_name',
+        'receipt_mime',
+        'receipt_size',
+    ];
+
+    protected $hidden = [
+        'receipt_path',
     ];
 
     protected function casts(): array
@@ -28,6 +40,7 @@ class Expense extends Model
         return [
             'amount_minor' => 'integer',
             'incurred_at' => 'immutable_datetime',
+            'receipt_size' => 'integer',
         ];
     }
 
@@ -39,5 +52,20 @@ class Expense extends Model
     public function recorder(): BelongsTo
     {
         return $this->belongsTo(User::class, 'recorded_by');
+    }
+
+    public function amount(): Money
+    {
+        return new Money($this->amount_minor, $this->currency);
+    }
+
+    public function hasReceipt(): bool
+    {
+        return filled($this->receipt_path);
+    }
+
+    public function receiptIsImage(): bool
+    {
+        return $this->hasReceipt() && str_starts_with((string) $this->receipt_mime, 'image/');
     }
 }
