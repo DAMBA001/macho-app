@@ -14,6 +14,7 @@ use App\Models\Site;
 use App\Models\Subscriber;
 use App\Services\Subscribers\BindingManager;
 use App\Services\Subscribers\SubscriberPackages;
+use App\Services\Subscribers\SubscriberProfile;
 use App\Services\Subscribers\SubscriberStatement;
 use App\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
@@ -106,7 +107,7 @@ class SubscriberController extends Controller
             ->with('success', "Subscriber {$subscriber->account_number} created.");
     }
 
-    public function show(Request $request, Subscriber $subscriber): View
+    public function show(Request $request, Subscriber $subscriber, SubscriberProfile $profile): View
     {
         $subscriber->load(['package', 'router', 'site']);
 
@@ -127,6 +128,7 @@ class SubscriberController extends Controller
                     && $this->bindings->isManaged($this->bindings->connection((int) $subscriber->mikrotik_device_id)),
             ] : null,
             'links' => $this->links($request, $subscriber),
+            'profile' => $profile->for($subscriber, $request->user(), $request->query('tab')),
             'timezone' => $this->timezone($this->tenant->account()),
             'currency' => (string) $this->tenant->account()->currency,
             'statementPeriod' => $request->user()->can(Permission::PaymentsView->value)
