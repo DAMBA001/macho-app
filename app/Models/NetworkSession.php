@@ -11,6 +11,12 @@ class NetworkSession extends Model
 {
     use BelongsToAccount;
 
+    public const STALE = 'Stale-Session';
+
+    public const REPLACED = 'Replaced-Session';
+
+    public $timestamps = false;
+
     protected $fillable = [
         'account_id',
         'mikrotik_device_id',
@@ -58,5 +64,15 @@ class NetworkSession extends Model
     public function scopeOnline(Builder $query): void
     {
         $query->whereNull('stopped_at');
+    }
+
+    public function isOnline(): bool
+    {
+        return $this->stopped_at === null;
+    }
+
+    public function totalBytes(): int
+    {
+        return $this->upload_bytes + $this->download_bytes;
     }
 }
