@@ -38,17 +38,7 @@ A shared schema and service contracts were written first on `cursor/billing-shar
 
 ## Current progress
 
-Days 1 to 5 are integrated, and CI passes on PostgreSQL 16. Day 6 is in progress:
-
-| Day 6 area | Status |
-| --- | --- |
-| Dashboard and analytics | In progress in [#29](https://github.com/DAMBA001/macho-app/pull/29) |
-| Search and exports | In progress in [#28](https://github.com/DAMBA001/macho-app/pull/28) |
-| Subscriber import | In progress |
-| API and webhooks | In progress in [#30](https://github.com/DAMBA001/macho-app/pull/30) |
-| Subscriber profile and audit log | In progress in [#27](https://github.com/DAMBA001/macho-app/pull/27) |
-
-Day 7 has not started.
+Days 1 to 6 are integrated, and CI passes on PostgreSQL 16. Day 7, integration, testing and handover, is next. The [Day 7 prompts](#day-7-prompts) below describe its five areas.
 
 ## Sprints
 
@@ -61,7 +51,7 @@ Each day of the seven-day plan is one sprint.
 | Day 3 | RADIUS, payments and messaging | Integrated |
 | Day 4 | Captive portal, vouchers and invoices | Integrated |
 | Day 5 | Customer portal and operations | Integrated |
-| Day 6 | Reporting, data exchange and API | In progress |
+| Day 6 | Reporting, data exchange and API | Integrated |
 | Day 7 | Integration, testing and handover | Not started |
 
 ### Day 1: Foundation and shared contracts
@@ -116,15 +106,13 @@ Each day of the seven-day plan is one sprint.
 
 ### Day 6: Reporting, data exchange and API
 
-**Status:** In progress. Makes billing data visible and portable.
+**Status:** Integrated. Made billing data visible and portable.
 
-- Dashboard figures, revenue and subscriber analytics, payments per router, profit per site and a daily sales email.
-- Global search and CSV exports for subscribers, payments and sessions.
-- Subscriber CSV import with a preview.
-- Read-only API tokens and signed payment and subscriber webhooks.
-- Subscriber profile tabs, bulk messaging and compensation, and a filterable audit log.
-
-Done when dashboard revenue matches the ledger, a 1,000-row import previews and completes, and API tokens cannot read another ISP's data.
+- [#29](https://github.com/DAMBA001/macho-app/pull/29): dashboard figures, revenue and subscriber analytics, payments per router, profit per site and a daily sales email.
+- [#28](https://github.com/DAMBA001/macho-app/pull/28): global search and CSV exports for subscribers, payments and sessions.
+- [#31](https://github.com/DAMBA001/macho-app/pull/31): subscriber CSV import with a preview.
+- [#30](https://github.com/DAMBA001/macho-app/pull/30): read-only API tokens and signed payment and subscriber webhooks.
+- [#27](https://github.com/DAMBA001/macho-app/pull/27): subscriber profile tabs, bulk messaging and compensation, and a filterable audit log.
 
 ### Day 7: Integration, testing and handover
 
@@ -143,22 +131,25 @@ Deferred work includes additional payment and SMS providers, WhatsApp, TR-069 cu
 
 ## Handoff prompts for Day 6 and Day 7
 
-Each prompt below can be pasted on its own into another AI coding agent. The agent needs access to this repository. Skip any area whose pull request is already finished.
+Each prompt below can be pasted on its own into another AI coding agent. The agent needs access to this repository. Day 6 is finished, so skip its prompts and start with Day 7.
 
 ### Day 6 prompts
 
-| Area | Existing pull request |
+Day 6 is integrated. These prompts are kept for reference.
+
+| Area | Status |
 | --- | --- |
-| Dashboard and analytics | [#29](https://github.com/DAMBA001/macho-app/pull/29) |
-| Search and exports | [#28](https://github.com/DAMBA001/macho-app/pull/28) |
-| Subscriber import | None yet |
-| API and webhooks | [#30](https://github.com/DAMBA001/macho-app/pull/30) |
-| Subscriber profile and audit log | [#27](https://github.com/DAMBA001/macho-app/pull/27) |
+| Dashboard and analytics | Integrated from [#29](https://github.com/DAMBA001/macho-app/pull/29) |
+| Search and exports | Integrated from [#28](https://github.com/DAMBA001/macho-app/pull/28) |
+| Subscriber import | Integrated from [#31](https://github.com/DAMBA001/macho-app/pull/31) |
+| API and webhooks | Integrated from [#30](https://github.com/DAMBA001/macho-app/pull/30) |
+| Subscriber profile and audit log | Integrated from [#27](https://github.com/DAMBA001/macho-app/pull/27) |
+| Day 6 integration | Done |
 
 <details>
-<summary>Day 6 area 1: Dashboard and analytics (#29)</summary>
+<summary>Day 6 area 1: Dashboard and analytics (#29, integrated)</summary>
 
-Already opened as [#29](https://github.com/DAMBA001/macho-app/pull/29). Use this prompt only to rebuild or finish that area.
+Integrated from [#29](https://github.com/DAMBA001/macho-app/pull/29).
 
 ```text
 Build Day 6 area 1, Dashboard and analytics, for the MACHO APP ISP billing system.
@@ -232,9 +223,9 @@ Include what you built, the route names and their permissions, test results, any
 </details>
 
 <details>
-<summary>Day 6 area 2: Search and exports (#28)</summary>
+<summary>Day 6 area 2: Search and exports (#28, integrated)</summary>
 
-Already opened as [#28](https://github.com/DAMBA001/macho-app/pull/28). Use this prompt only to rebuild or finish that area.
+Integrated from [#28](https://github.com/DAMBA001/macho-app/pull/28).
 
 ```text
 Build Day 6 area 2, Search and exports, for the MACHO APP ISP billing system.
@@ -311,9 +302,9 @@ Include what you built, the route names and their permissions, test results, any
 </details>
 
 <details>
-<summary>Day 6 area 3: Subscriber import (no pull request yet)</summary>
+<summary>Day 6 area 3: Subscriber import (#31, integrated)</summary>
 
-No pull request existed when this was written.
+Integrated from [#31](https://github.com/DAMBA001/macho-app/pull/31).
 
 ```text
 Build Day 6 area 3, Subscriber import, for the MACHO APP ISP billing system.
@@ -388,9 +379,9 @@ Include what you built, the route names and their permissions, test results, any
 </details>
 
 <details>
-<summary>Day 6 area 4: API and webhooks (#30)</summary>
+<summary>Day 6 area 4: API and webhooks (#30, integrated)</summary>
 
-Already opened as [#30](https://github.com/DAMBA001/macho-app/pull/30). Use this prompt only to rebuild or finish that area.
+Integrated from [#30](https://github.com/DAMBA001/macho-app/pull/30).
 
 ```text
 Build Day 6 area 4, API and webhooks, for the MACHO APP ISP billing system.
@@ -467,9 +458,9 @@ Include what you built, the route names and their permissions, test results, any
 </details>
 
 <details>
-<summary>Day 6 area 5: Subscriber profile and audit log (#27)</summary>
+<summary>Day 6 area 5: Subscriber profile and audit log (#27, integrated)</summary>
 
-Already opened as [#27](https://github.com/DAMBA001/macho-app/pull/27). Use this prompt only to rebuild or finish that area.
+Integrated from [#27](https://github.com/DAMBA001/macho-app/pull/27).
 
 ```text
 Build Day 6 area 5, Subscriber profile and audit log, for the MACHO APP ISP billing system.
@@ -544,9 +535,9 @@ Include what you built, the route names and their permissions, test results, any
 </details>
 
 <details>
-<summary>Day 6 integration</summary>
+<summary>Day 6 integration (done)</summary>
 
-Run this after all five Day 6 pull requests are ready.
+Day 6 integration is done.
 
 ```text
 Integrate Day 6 of the MACHO APP ISP billing system.
@@ -564,7 +555,7 @@ Branching:
 Pull requests to integrate:
 - Area 1, dashboard and analytics: #29 (cursor/reporting-analytics-7b5e)
 - Area 2, search and exports: #28 (cursor/search-exports-d84b)
-- Area 3, subscriber import: find the open pull request into cursor/billing-shared-schema-e14c that adds imports.create
+- Area 3, subscriber import: #31 (cursor/subscriber-import-62cc)
 - Area 4, API and webhooks: #30 (cursor/developer-api-webhooks-5882)
 - Area 5, subscriber profile and audit log: #27 (cursor/subscriber-profile-audit-6792)
 If an area was rebuilt in a different pull request, use that one. If an area is missing, report it before integrating.
@@ -610,7 +601,7 @@ Setup and testing:
 
 ### Day 7 prompts
 
-Start these after Day 6 is integrated. Areas 1 to 5 can run in parallel, followed by the Day 7 integration.
+Day 6 is integrated. Areas 1 to 5 can run in parallel with separate file ownership, followed by the Day 7 integration.
 
 <details>
 <summary>Day 7 area 1: End-to-end tests</summary>
@@ -631,15 +622,16 @@ Branching:
 Day 7 rules:
 - Start only after Day 6 has been integrated into cursor/billing-shared-schema-e14c. Check that analytics.index, imports.create and developer.index exist. If they do not, stop and report that Day 6 integration is still needed.
 - Five Day 7 areas run in parallel: end-to-end tests, security fixes, UI fixes, onboarding checklist and platform admin, and staging deployment and handover. Change only the files this area owns. Describe any needed change elsewhere in your pull request.
-- Do not add new product features beyond this area's tasks. Do not add Composer or npm dependencies unless a security fix requires it.
+- Do not add new product features beyond this area's tasks, and do not add Composer or npm dependencies.
+- Do not deploy anywhere, create cloud resources or spend money.
 - If a migration is needed, name it database/migrations/2027_01_03_0100xx_*.php.
 - Keep the existing tests passing. Do not weaken or delete a test to make it pass.
-- Leave README.md, .github/ and tests/TestCase.php alone.
+- Leave these shared files alone: README.md, composer.*, package*.json, .github/, .env.example, bootstrap/app.php, bootstrap/providers.php, routes/web.php, routes/modules.php, routes/console.php, app/Contracts/, app/Data/, app/Events/, app/Enums/, app/Tenancy/, tests/TestCase.php and docs/BILLING_CONTRACTS.md.
 
 Conventions:
 - An ISP is an Account. Tenant models use BelongsToAccount. Run jobs, listeners, commands and callbacks inside App\Tenancy\TenantContext::runAs($account, fn () => ...). In tests, call app(TenantContext::class)->set($account) before querying tenant models outside a request.
 - Money is stored as integer minor units in *_minor columns next to a currency. Use App\Support\Money. Times are stored in UTC and shown and grouped in accounts.timezone.
-- Permissions are listed in app/Enums/Permission.php and granted by app/Enums/Role.php. Guard staff routes with can:<permission>. Add the reconfirm middleware to sensitive actions. Show revenue totals only to users with revenue.view.
+- Permissions are listed in app/Enums/Permission.php and granted by app/Enums/Role.php. Guard staff routes with can:<permission>. Add the reconfirm middleware to sensitive actions. For file downloads use reconfirm:<landing route>. Show revenue totals only to users with revenue.view.
 - When validating a related ID, limit it to the current account. Plain exists: rules skip tenant scoping.
 - Record changes with App\Contracts\AuditLogger::record($action, $subject, $old, $new, $context).
 - Use the queues payments, network, messaging and default.
@@ -656,14 +648,17 @@ Tasks:
   5. Start a mobile-money payment through payments.store and deliver the simulator callback twice.
   6. Confirm one ledger entry, one service extension and one payment SMS.
   7. Authorize and start a RADIUS session and see it on sessions.index.
-  8. Check that dashboard revenue matches the ledger.
+  8. Check that dashboard revenue from analytics.dashboard matches the ledger.
   9. Travel past expiry, run the sessions:expire-subscribers schedule and confirm the session is disconnected and RADIUS refuses the next login.
 - Add tests/Feature/EndToEnd/CustomerJourneyTest.php covering a captive portal purchase, a one-time voucher login, an invoice paid in part and in full, and a customer portal renewal and support ticket.
 - Add tests/Feature/EndToEnd/TenantIsolationTest.php that creates two workspaces with billing data and checks that every module's show routes return 404 or 403 for the other workspace's records.
-- Reuse the helpers in tests/Feature/Radius/BuildsRadius.php and tests/Feature/Portal/BuildsPortal.php, and follow tests/Feature/Foundation/BillingLoopTest.php, SalesFlowTest.php and OperationsFlowTest.php.
-- If a test exposes a product bug, keep the test and describe the bug in your pull request. Fix it only when the fix is small and confined to a service or controller that no other Day 7 area owns, and list every such file.
+- Reuse the helpers in tests/Feature/Radius/BuildsRadius.php and tests/Feature/Portal/BuildsPortal.php, and follow tests/Feature/Foundation/BillingLoopTest.php, SalesFlowTest.php, OperationsFlowTest.php and ReportingFlowTest.php.
+- If a test exposes a product bug, describe the bug and a suggested fix in your report. Mark that test incomplete with $this->markTestIncomplete() so CI stays green, and leave the fix to the integrator.
+- Describe the covered flows and how to run them in docs/END_TO_END.md.
 
-Owned files: tests/Feature/EndToEnd/ and docs/END_TO_END.md, which lists the covered flows and how to run them.
+Owned files:
+- tests/Feature/EndToEnd/
+- docs/END_TO_END.md
 
 Acceptance checks:
 - The full loop from signup to payment, access and expiry passes on SQLite and PostgreSQL.
@@ -701,15 +696,16 @@ Branching:
 Day 7 rules:
 - Start only after Day 6 has been integrated into cursor/billing-shared-schema-e14c. Check that analytics.index, imports.create and developer.index exist. If they do not, stop and report that Day 6 integration is still needed.
 - Five Day 7 areas run in parallel: end-to-end tests, security fixes, UI fixes, onboarding checklist and platform admin, and staging deployment and handover. Change only the files this area owns. Describe any needed change elsewhere in your pull request.
-- Do not add new product features beyond this area's tasks. Do not add Composer or npm dependencies unless a security fix requires it.
+- Do not add new product features beyond this area's tasks, and do not add Composer or npm dependencies.
+- Do not deploy anywhere, create cloud resources or spend money.
 - If a migration is needed, name it database/migrations/2027_01_03_0200xx_*.php.
 - Keep the existing tests passing. Do not weaken or delete a test to make it pass.
-- Leave README.md, .github/ and tests/TestCase.php alone.
+- Leave these shared files alone: README.md, composer.*, package*.json, .github/, .env.example, bootstrap/app.php, bootstrap/providers.php, routes/web.php, routes/modules.php, routes/console.php, app/Contracts/, app/Data/, app/Events/, app/Enums/, app/Tenancy/, tests/TestCase.php and docs/BILLING_CONTRACTS.md.
 
 Conventions:
 - An ISP is an Account. Tenant models use BelongsToAccount. Run jobs, listeners, commands and callbacks inside App\Tenancy\TenantContext::runAs($account, fn () => ...). In tests, call app(TenantContext::class)->set($account) before querying tenant models outside a request.
 - Money is stored as integer minor units in *_minor columns next to a currency. Use App\Support\Money. Times are stored in UTC and shown and grouped in accounts.timezone.
-- Permissions are listed in app/Enums/Permission.php and granted by app/Enums/Role.php. Guard staff routes with can:<permission>. Add the reconfirm middleware to sensitive actions. Show revenue totals only to users with revenue.view.
+- Permissions are listed in app/Enums/Permission.php and granted by app/Enums/Role.php. Guard staff routes with can:<permission>. Add the reconfirm middleware to sensitive actions. For file downloads use reconfirm:<landing route>. Show revenue totals only to users with revenue.view.
 - When validating a related ID, limit it to the current account. Plain exists: rules skip tenant scoping.
 - Record changes with App\Contracts\AuditLogger::record($action, $subject, $old, $new, $context).
 - Use the queues payments, network, messaging and default.
@@ -720,18 +716,36 @@ Conventions:
 Tasks:
 - Review the application for blocking security issues and fix the critical and high-severity ones. Cover:
   - Tenant isolation: queries that bypass BelongsToAccount, uses of TenantContext::acrossAccounts, and validation rules for related IDs that are not limited to the current account.
-  - Authorization: every route in routes/modules/ and routes/web.php has a permission check, and sensitive actions use reconfirm.
-  - Public routes in routes/public/: rate limiting, token entropy, callback signature checks and data exposure on the captive portal, customer portal, router setup download and RADIUS bridge.
+  - Authorization: every route in routes/modules/ and routes/web.php has a permission check, and sensitive actions use reconfirm. For file downloads use reconfirm:<landing route>.
+  - Public routes in routes/public/: rate limiting, token entropy, callback signature checks and data exposure on the captive portal, customer portal, router setup download, RADIUS bridge and /api/v1.
   - Secrets: model serialization, logs, audit entries, exports, API responses and webhook payloads.
   - File uploads and downloads: logos, expense receipts, router backups and CSV imports.
   - Outbound requests: router endpoints and webhooks must not reach private addresses.
-  - Output escaping: raw {!! !!} output in Blade views.
-  - Dependencies: run composer audit and npm audit.
+  - Output escaping: raw {!! !!} output in Blade views. Report any view fix for the UI area.
+  - Dependencies: run composer audit and npm audit and report findings.
 - Add a regression test in tests/Feature/Security/ for each fix.
-- Add a test that walks the registered staff routes and fails when a module route has no permission middleware, with an explicit allow-list for exceptions such as search.index.
+- Add a test that walks the registered staff routes and fails when a module route has no permission middleware. Allow-list search.index and routes named platform.*, which use their own platform admin check.
 - Write docs/SECURITY_REVIEW.md listing what was reviewed, what was fixed and what remains open with its severity.
 
-Owned files: tests/Feature/Security/, docs/SECURITY_REVIEW.md, config/security.php, app/Http/Middleware/ (except app/Http/Middleware/Platform/), app/Http/Controllers/Auth/, app/Services/Security/ and routes/auth.php. You may also make minimal fixes in existing controllers, services, jobs and route files under routes/modules/ and routes/public/. Do not edit Blade views, routes/modules.php, routes/web.php, bootstrap/ or docs other than docs/SECURITY_REVIEW.md. Report view fixes for the UI area instead.
+Owned files:
+- tests/Feature/Security/
+- docs/SECURITY_REVIEW.md
+- config/security.php
+- config/router_access.php
+- config/auth.php
+- config/session.php
+- routes/auth.php
+- routes/api.php
+- routes/public/
+- routes/modules/ except routes/modules/onboarding.php and routes/modules/platform.php
+- app/Http/Middleware/ except app/Http/Middleware/Platform/
+- app/Http/Requests/
+- app/Http/Controllers/ except app/Http/Controllers/Platform/ and app/Http/Controllers/Onboarding/
+- app/Services/ except app/Services/Platform/ and app/Services/Workspace/ConsoleNavigation.php
+- app/Jobs/
+- app/Listeners/
+- app/Models/
+- app/Support/
 
 Acceptance checks:
 - Every fixed issue has a regression test.
@@ -769,15 +783,16 @@ Branching:
 Day 7 rules:
 - Start only after Day 6 has been integrated into cursor/billing-shared-schema-e14c. Check that analytics.index, imports.create and developer.index exist. If they do not, stop and report that Day 6 integration is still needed.
 - Five Day 7 areas run in parallel: end-to-end tests, security fixes, UI fixes, onboarding checklist and platform admin, and staging deployment and handover. Change only the files this area owns. Describe any needed change elsewhere in your pull request.
-- Do not add new product features beyond this area's tasks. Do not add Composer or npm dependencies unless a security fix requires it.
+- Do not add new product features beyond this area's tasks, and do not add Composer or npm dependencies.
+- Do not deploy anywhere, create cloud resources or spend money.
 - If a migration is needed, name it database/migrations/2027_01_03_0300xx_*.php.
 - Keep the existing tests passing. Do not weaken or delete a test to make it pass.
-- Leave README.md, .github/ and tests/TestCase.php alone.
+- Leave these shared files alone: README.md, composer.*, package*.json, .github/, .env.example, bootstrap/app.php, bootstrap/providers.php, routes/web.php, routes/modules.php, routes/console.php, app/Contracts/, app/Data/, app/Events/, app/Enums/, app/Tenancy/, tests/TestCase.php and docs/BILLING_CONTRACTS.md.
 
 Conventions:
 - An ISP is an Account. Tenant models use BelongsToAccount. Run jobs, listeners, commands and callbacks inside App\Tenancy\TenantContext::runAs($account, fn () => ...). In tests, call app(TenantContext::class)->set($account) before querying tenant models outside a request.
 - Money is stored as integer minor units in *_minor columns next to a currency. Use App\Support\Money. Times are stored in UTC and shown and grouped in accounts.timezone.
-- Permissions are listed in app/Enums/Permission.php and granted by app/Enums/Role.php. Guard staff routes with can:<permission>. Add the reconfirm middleware to sensitive actions. Show revenue totals only to users with revenue.view.
+- Permissions are listed in app/Enums/Permission.php and granted by app/Enums/Role.php. Guard staff routes with can:<permission>. Add the reconfirm middleware to sensitive actions. For file downloads use reconfirm:<landing route>. Show revenue totals only to users with revenue.view.
 - When validating a related ID, limit it to the current account. Plain exists: rules skip tenant scoping.
 - Record changes with App\Contracts\AuditLogger::record($action, $subject, $old, $new, $context).
 - Use the queues payments, network, messaging and default.
@@ -790,10 +805,16 @@ Tasks:
 - Check the console as owner, finance, support and technician. Look for links to pages the role cannot open, clipped tables, overflowing content, unreadable text, missing labels and broken empty states.
 - Fix blocking and clearly visible layout and usability problems. Use macho-table-stacked and data-label for wide tables.
 - Make sure forms show validation errors and keep entered values.
-- Keep existing wording that tests rely on. If wording must change, update the matching test assertion.
+- Keep existing wording, links and attributes that tests rely on.
+- Report needed controller or route changes in your report.
 - Record what you checked and fixed in docs/UI_REVIEW.md.
 
-Owned files: resources/views/ except resources/views/dashboard.blade.php, resources/views/foundation/, resources/views/layouts/, resources/views/platform/ and resources/views/onboarding/; resources/css/app.css; resources/js/; docs/UI_REVIEW.md; tests/Feature/Ui/. You may update assertions in existing tests when a view change requires it. Do not change controllers or routes. Report needed controller changes in your pull request.
+Owned files:
+- resources/views/ except resources/views/dashboard.blade.php, resources/views/foundation/, resources/views/layouts/, resources/views/platform/ and resources/views/onboarding/
+- resources/css/app.css
+- resources/js/
+- docs/UI_REVIEW.md
+- tests/Feature/Ui/
 
 Acceptance checks:
 - No reviewed page scrolls horizontally at 390px or clips its actions at 1440px.
@@ -830,15 +851,16 @@ Branching:
 Day 7 rules:
 - Start only after Day 6 has been integrated into cursor/billing-shared-schema-e14c. Check that analytics.index, imports.create and developer.index exist. If they do not, stop and report that Day 6 integration is still needed.
 - Five Day 7 areas run in parallel: end-to-end tests, security fixes, UI fixes, onboarding checklist and platform admin, and staging deployment and handover. Change only the files this area owns. Describe any needed change elsewhere in your pull request.
-- Do not add new product features beyond this area's tasks. Do not add Composer or npm dependencies unless a security fix requires it.
+- Do not add new product features beyond this area's tasks, and do not add Composer or npm dependencies.
+- Do not deploy anywhere, create cloud resources or spend money.
 - If a migration is needed, name it database/migrations/2027_01_03_0400xx_*.php.
 - Keep the existing tests passing. Do not weaken or delete a test to make it pass.
-- Leave README.md, .github/ and tests/TestCase.php alone.
+- Leave these shared files alone: README.md, composer.*, package*.json, .github/, .env.example, bootstrap/app.php, bootstrap/providers.php, routes/web.php, routes/modules.php, routes/console.php, app/Contracts/, app/Data/, app/Events/, app/Enums/, app/Tenancy/, tests/TestCase.php and docs/BILLING_CONTRACTS.md.
 
 Conventions:
 - An ISP is an Account. Tenant models use BelongsToAccount. Run jobs, listeners, commands and callbacks inside App\Tenancy\TenantContext::runAs($account, fn () => ...). In tests, call app(TenantContext::class)->set($account) before querying tenant models outside a request.
 - Money is stored as integer minor units in *_minor columns next to a currency. Use App\Support\Money. Times are stored in UTC and shown and grouped in accounts.timezone.
-- Permissions are listed in app/Enums/Permission.php and granted by app/Enums/Role.php. Guard staff routes with can:<permission>. Add the reconfirm middleware to sensitive actions. Show revenue totals only to users with revenue.view.
+- Permissions are listed in app/Enums/Permission.php and granted by app/Enums/Role.php. Guard staff routes with can:<permission>. Add the reconfirm middleware to sensitive actions. For file downloads use reconfirm:<landing route>. Show revenue totals only to users with revenue.view.
 - When validating a related ID, limit it to the current account. Plain exists: rules skip tenant scoping.
 - Record changes with App\Contracts\AuditLogger::record($action, $subject, $old, $new, $context).
 - Use the queues payments, network, messaging and default.
@@ -846,22 +868,35 @@ Conventions:
 - Build staff pages with <x-app-layout> and the components in resources/views/components/ui/. Pass a label to x-ui.empty-state. For wide tables, add macho-table-stacked to the macho-table wrapper and a data-label to each cell so rows stack below 1280px.
 - Use original interface, wording and code.
 
-Onboarding checklist:
-- Add a static checklist page at /getting-started with route name getting-started.index, guarded by workspace.manage.
-- List the steps from first package to first paid test, each with a short explanation and a link: set up workspace branding (workspace.settings), create a package (packages.create), connect a router (routers.index), add a test subscriber (subscribers.create), configure payments (payments.gateway.edit), configure SMS (messages.provider.edit), take a test payment (payments.create), and check the subscriber is online (sessions.index). Confirm each route name with php artisan route:list.
-- Show a link to the checklist on resources/views/dashboard.blade.php for users with workspace.manage, and add a Getting started entry to app/Services/Workspace/ConsoleNavigation.php. Update tests/Feature/Workspace/ConsoleNavigationTest.php to match.
+Tasks:
+- Onboarding checklist: add a static checklist page at /getting-started with route name getting-started.index in routes/modules/onboarding.php, guarded by workspace.manage. The sidebar already links to it once the route exists.
+- List the steps from first package to first paid test, each with a short explanation and a link: set up workspace branding (workspace.settings), create a package (packages.create), connect a router (routers.index), add a test subscriber (subscribers.create), configure payments (payments.gateway.edit), configure SMS (messages.provider.edit), take a test payment (payments.create), and check the subscriber is online (sessions.index).
+- Create resources/views/onboarding/partials/dashboard.blade.php with a link to the checklist for users with workspace.manage. resources/views/dashboard.blade.php already includes it with @includeIf.
 - Leave the existing monitoring setup at /setup unchanged.
-
-Platform admin:
-- Add a platform admin area at /platform with route names platform.*. Register it in a new routes/modules/platform.php required from routes/modules.php outside the EnsureActiveSubscription group, with auth and verified middleware.
-- Allow access only to active users with is_platform_admin set. Return 404 to everyone else. is_platform_admin is not mass-assignable, so add an Artisan command platform:grant-admin {email} and platform:revoke-admin {email} in app/Console/Commands/ or registered from the service provider.
+- Platform admin: add routes at /platform named platform.*, starting with platform.index, in routes/modules/platform.php. That file already runs inside auth and verified, outside the workspace subscription check. The sidebar already shows a Platform admin link to platform admins once platform.index exists.
+- Allow access only to active users with is_platform_admin set. Return 404 to everyone else. is_platform_admin is not mass-assignable, so add Artisan commands platform:grant-admin {email} and platform:revoke-admin {email} in app/Console/Commands/Platform/ and register them in PlatformServiceProvider.
 - List workspaces with company name, slug, owner email, status, plan, and subscriber and router counts. Paginate and allow searching by name or slug. Count tenant records with TenantContext::acrossAccounts.
 - Let a platform admin suspend a workspace by setting accounts.status to suspended and restore it to its previous status. PlanLimitService already denies access to suspended accounts. Require reconfirm and a reason. Prevent suspending the admin's own workspace.
 - Record each suspension and restoration with AuditLogger inside TenantContext::runAs($workspace, ...), and keep the previous status in the audit context.
-- Add a Platform admin link in resources/views/layouts/navigation.blade.php that only platform admins see.
-- Register a PlatformServiceProvider in bootstrap/providers.php.
 
-Owned files: routes/modules.php, routes/modules/platform.php, routes/modules/onboarding.php, bootstrap/providers.php, app/Providers/Modules/PlatformServiceProvider.php, app/Http/Controllers/Platform/, app/Http/Controllers/Onboarding/, app/Http/Middleware/Platform/, app/Services/Platform/, app/Console/Commands/, resources/views/platform/, resources/views/onboarding/, resources/views/dashboard.blade.php, resources/views/layouts/navigation.blade.php, app/Services/Workspace/ConsoleNavigation.php, tests/Feature/Workspace/ConsoleNavigationTest.php, tests/Feature/Platform/, docs/PLATFORM_ADMIN.md.
+Owned files:
+- routes/modules/platform.php
+- routes/modules/onboarding.php
+- app/Providers/Modules/PlatformServiceProvider.php
+- app/Http/Controllers/Platform/
+- app/Http/Controllers/Onboarding/
+- app/Http/Middleware/Platform/
+- app/Services/Platform/
+- app/Console/Commands/Platform/
+- config/platform.php
+- resources/views/platform/
+- resources/views/onboarding/
+- resources/views/dashboard.blade.php
+- resources/views/layouts/navigation.blade.php
+- app/Services/Workspace/ConsoleNavigation.php
+- tests/Feature/Workspace/ConsoleNavigationTest.php
+- tests/Feature/Platform/
+- docs/PLATFORM_ADMIN.md
 
 Acceptance checks:
 - Every checklist link opens for an owner.
@@ -900,15 +935,16 @@ Branching:
 Day 7 rules:
 - Start only after Day 6 has been integrated into cursor/billing-shared-schema-e14c. Check that analytics.index, imports.create and developer.index exist. If they do not, stop and report that Day 6 integration is still needed.
 - Five Day 7 areas run in parallel: end-to-end tests, security fixes, UI fixes, onboarding checklist and platform admin, and staging deployment and handover. Change only the files this area owns. Describe any needed change elsewhere in your pull request.
-- Do not add new product features beyond this area's tasks. Do not add Composer or npm dependencies unless a security fix requires it.
+- Do not add new product features beyond this area's tasks, and do not add Composer or npm dependencies.
+- Do not deploy anywhere, create cloud resources or spend money.
 - If a migration is needed, name it database/migrations/2027_01_03_0500xx_*.php.
 - Keep the existing tests passing. Do not weaken or delete a test to make it pass.
-- Leave README.md, .github/ and tests/TestCase.php alone.
+- Leave these shared files alone: README.md, composer.*, package*.json, .github/, .env.example, bootstrap/app.php, bootstrap/providers.php, routes/web.php, routes/modules.php, routes/console.php, app/Contracts/, app/Data/, app/Events/, app/Enums/, app/Tenancy/, tests/TestCase.php and docs/BILLING_CONTRACTS.md.
 
 Conventions:
 - An ISP is an Account. Tenant models use BelongsToAccount. Run jobs, listeners, commands and callbacks inside App\Tenancy\TenantContext::runAs($account, fn () => ...). In tests, call app(TenantContext::class)->set($account) before querying tenant models outside a request.
 - Money is stored as integer minor units in *_minor columns next to a currency. Use App\Support\Money. Times are stored in UTC and shown and grouped in accounts.timezone.
-- Permissions are listed in app/Enums/Permission.php and granted by app/Enums/Role.php. Guard staff routes with can:<permission>. Add the reconfirm middleware to sensitive actions. Show revenue totals only to users with revenue.view.
+- Permissions are listed in app/Enums/Permission.php and granted by app/Enums/Role.php. Guard staff routes with can:<permission>. Add the reconfirm middleware to sensitive actions. For file downloads use reconfirm:<landing route>. Show revenue totals only to users with revenue.view.
 - When validating a related ID, limit it to the current account. Plain exists: rules skip tenant scoping.
 - Record changes with App\Contracts\AuditLogger::record($action, $subject, $old, $new, $context).
 - Use the queues payments, network, messaging and default.
@@ -916,16 +952,14 @@ Conventions:
 - Build staff pages with <x-app-layout> and the components in resources/views/components/ui/. Pass a label to x-ui.empty-state. For wide tables, add macho-table-stacked to the macho-table wrapper and a data-label to each cell so rows stack below 1280px.
 - Use original interface, wording and code.
 
-Staging deployment:
+Tasks:
 - Write docs/STAGING.md as a complete guide for deploying cursor/billing-shared-schema-e14c to an Ubuntu server with Nginx, PHP-FPM 8.3, PostgreSQL 16, HTTPS, WireGuard and FreeRADIUS.
-- Base it on docs/DEPLOYMENT.md, docs/VPS_PRODUCTION_DEPLOYMENT_RUNBOOK.md, docs/ROUTER_SETUP.md, docs/RADIUS.md, docs/ACCOUNT_SECURITY.md, docs/PAYMENTS.md, docs/MESSAGING.md and docs/HOTSPOT.md.
+- Base it on docs/DEPLOYMENT.md, docs/VPS_PRODUCTION_DEPLOYMENT_RUNBOOK.md, docs/ROUTER_SETUP.md, docs/RADIUS.md, docs/ACCOUNT_SECURITY.md, docs/PAYMENTS.md, docs/MESSAGING.md, docs/HOTSPOT.md, docs/REPORTING.md, docs/IMPORTS.md and docs/API.md.
 - Cover: installing dependencies and building assets, the .env settings for staging, migrations and PlanSeeder, storage:link, SMTP and php artisan macho:mail-check, a Supervisor worker for --queue=payments,network,messaging,default, the scheduler cron, the WireGuard interface and a narrow sudoers rule for wg, deploy/freeradius/install.sh with a local-only RADIUS bridge, firewall rules, backups and rollback.
 - Explain that APP_ENV=staging keeps the payment and SMS simulators available when sandbox credentials are absent, while APP_ENV=production refuses simulators and fake router drivers.
 - Add example configuration files under deploy/staging/ for Nginx, Supervisor and the environment variables, using placeholders only.
 - Add a staging smoke-test checklist that walks from signup to payment, access and expiry on a RouterOS CHR virtual machine.
-- If a staging server is available to you, deploy there and record the results. Otherwise state clearly that the guide was not run on a server.
-
-Handover:
+- Do not deploy anywhere, create cloud resources or spend money. State in docs/STAGING.md that the guide has not been run on a server.
 - Write docs/HANDOVER.md covering what was built in each module with links to the module docs, how to run and test the project, the queues and scheduled tasks (list them with php artisan schedule:list), known limits, and the deferred work below.
 - Known limits to carry over: payments and SMS were checked with simulators and faked sandbox responses; the WireGuard tunnel, RouterOS disconnects, router operations and the captive portal handoff need checking on a RouterOS virtual machine and physical hardware; live payments, a penetration test, a real pilot and legal review are still outstanding.
 - Update docs/DEPLOYMENT.md and docs/PRODUCTION_ENV_CHECKLIST.md where they are out of date for the billing modules. Keep the strings "php artisan macho:check" and "php artisan macho:run-monitoring-scans" in docs/DEPLOYMENT.md, because tests check for them.
@@ -1064,7 +1098,12 @@ Deferred capabilities to list in docs/HANDOVER.md:
   - Z10: Assisted till-number application request
 - Integrations: every payment gateway other than iOtec and every SMS provider other than Africa's Talking, plus WhatsApp, per-ISP SMTP, Telegram, Zoho Books, Sage, SmartOLT, Omada, Ruijie and LibreQoS.
 
-Owned files: docs/STAGING.md, docs/HANDOVER.md, docs/DEPLOYMENT.md, docs/PRODUCTION_ENV_CHECKLIST.md, deploy/staging/. Do not change application code.
+Owned files:
+- docs/STAGING.md
+- docs/HANDOVER.md
+- docs/DEPLOYMENT.md
+- docs/PRODUCTION_ENV_CHECKLIST.md
+- deploy/staging/
 
 Acceptance checks:
 - docs/STAGING.md covers every service the billing loop needs.
@@ -1108,16 +1147,16 @@ Steps:
 1. Read each pull request description for integration notes and reported bugs.
 2. Merge in this order: security fixes, onboarding checklist and platform admin, UI fixes, end-to-end tests, staging deployment and handover. Resolve conflicts.
 3. Fix the cross-area bugs and view or controller changes that the area pull requests reported.
-4. Check that the new getting-started and platform routes satisfy the security route test.
+4. Check that the new getting-started and platform routes satisfy the security route test, and re-enable any tests marked incomplete.
 5. Update docs/HANDOVER.md and docs/STAGING.md with the final state, including the platform admin command and any remaining security findings.
 6. Run the full test suite on PostgreSQL, python -m unittest discover -s scanner and npm run build.
 7. In a browser, walk through signup, package, router, subscriber, payment, session and expiry, and check the getting-started page and the platform admin page.
 8. Update README.md with the final sprint status and links to docs/STAGING.md and docs/HANDOVER.md.
 9. Push cursor/billing-shared-schema-e14c, confirm the five pull requests show as merged, update the title and description of #1, and wait for CI to pass.
-10. Report what is verified and what still needs a staging server or a RouterOS virtual machine.
+10. Do not deploy anywhere or spend money. Report what is verified and what still needs a staging server or a RouterOS virtual machine.
 
 Acceptance checks:
-- The whole flow from signup to payment, access and expiry passes in the end-to-end tests, and on staging if a staging server is available.
+- The whole flow from signup to payment, access and expiry passes in the end-to-end tests.
 - No known critical security issues remain open.
 - CI is green on cursor/billing-shared-schema-e14c.
 
@@ -1155,6 +1194,8 @@ Setup and testing:
 - Invoices and receipts ([invoicing](docs/INVOICING.md)), vouchers ([vouchers](docs/VOUCHERS.md)) and a captive portal ([hotspot](docs/HOTSPOT.md)).
 - A customer portal at `/portal/{slug}` ([portal](docs/PORTAL.md)).
 - Tickets and leads ([support](docs/SUPPORT.md)), expenses and equipment ([operations](docs/OPERATIONS.md)).
+- Dashboard figures and analytics ([reporting](docs/REPORTING.md)), search and CSV exports ([exports](docs/EXPORTS.md)) and subscriber import ([imports](docs/IMPORTS.md)).
+- A read-only API and signed webhooks ([API](docs/API.md)), subscriber profile tabs, bulk actions and an audit log.
 
 ### Monitoring
 
@@ -1347,7 +1388,7 @@ Pages to review:
 - `/faults`
 - `/alerts`
 - `/reports`
-- `/packages`, `/subscribers`, `/routers`, `/sessions`, `/payments`, `/invoices`, `/vouchers`, `/hotspot`, `/messages`, `/tickets`, `/leads`, `/expenses`, `/equipment` and `/customer-portal`
+- `/packages`, `/subscribers`, `/routers`, `/sessions`, `/payments`, `/invoices`, `/vouchers`, `/hotspot`, `/messages`, `/tickets`, `/leads`, `/expenses`, `/equipment`, `/customer-portal`, `/analytics`, `/exports`, `/imports`, `/audit` and `/developer`
 
 Demo data creates a fictional company with gateways, AP chains, scans, alerts, reports and fault detections. Create packages and subscribers yourself to try the billing pages.
 

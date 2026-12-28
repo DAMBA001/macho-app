@@ -23,6 +23,11 @@ Route::middleware(['auth', 'verified', EnsureActiveSubscription::class])->group(
     require __DIR__.'/modules/exchange.php';
     require __DIR__.'/modules/imports.php';
     require __DIR__.'/modules/developer.php';
+    require __DIR__.'/modules/onboarding.php';
+});
+
+Route::middleware(['auth', 'verified'])->group(function () {
+    require __DIR__.'/modules/platform.php';
 });
 
 require __DIR__.'/public/hotspot.php';

@@ -24,6 +24,8 @@ Protect a new route with the `reconfirm` middleware, or add its name to `securit
 Route::post('/api-tokens', …)->middleware('reconfirm');
 ```
 
+For a file download, pass the name of a landing page route, as in `reconfirm:exports.subscribers.ready`. After confirming, the user opens that page with the original query string, and the page starts the download.
+
 In tests, `actingAs()` starts with a confirmed password. Call `withoutPasswordConfirmation()` to test the prompt.
 
 ## Demo account

@@ -16,7 +16,12 @@
                 <p class="mt-2 text-sm">See who is online right now and why logins were refused.</p>
             </div>
 
-            <a href="{{ request()->fullUrl() }}" class="macho-dark-action">Refresh</a>
+            <div class="macho-page-actions">
+                @if (\Illuminate\Support\Facades\Route::has('exports.sessions') && auth()->user()->can('reports.view'))
+                    <a href="{{ route('exports.sessions', \Illuminate\Support\Arr::only($filters, ['q', 'type', 'mikrotik_device_id', 'subscriber_id'])) }}" class="macho-dark-action" title="Export the last {{ (int) config('exchange.sessions.default_days', 30) }} days of sessions">Export CSV</a>
+                @endif
+                <a href="{{ request()->fullUrl() }}" class="macho-dark-action">Refresh</a>
+            </div>
         </div>
     </x-slot>
 

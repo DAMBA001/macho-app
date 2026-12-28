@@ -79,6 +79,7 @@ class ConsoleNavigation
             ['Expenses', 'expenses.index', Permission::ExpensesView, 'report', 'isp', 'Record and review business expenses.'],
             ['Equipment', 'equipment.index', Permission::EquipmentView, 'router', 'isp', 'Manage equipment stock and assignments.'],
             ['Exports', 'exports.index', Permission::ReportsView, 'report', 'isp', 'Download subscribers, payments and sessions as CSV.'],
+            ['Getting started', 'getting-started.index', Permission::WorkspaceManage, 'activity', 'workspace', 'Follow the steps to your first paid subscriber.'],
             ['Team', 'team.index', Permission::StaffView, 'team', 'workspace', 'See the staff in this workspace.'],
             ['Workspace settings', 'workspace.settings', Permission::WorkspaceManage, 'settings', 'workspace', 'Manage branding, support contacts and regional settings.'],
             ['Customer portal', 'portal-settings.index', Permission::WorkspaceManage, 'settings', 'workspace', 'Set up the portal subscribers sign in to.'],

@@ -31,6 +31,8 @@
                 <x-ui.alert-banner tone="warning">Your trial ends {{ $planSummary['expires_at']->diffForHumans() }}.@if ($canManageBilling) <a href="{{ route('billing.index') }}" class="font-bold underline">Review plans</a>@endif</x-ui.alert-banner>
             @endif
 
+            @includeIf('onboarding.partials.dashboard')
+
             @includeIf('reporting.partials.dashboard')
 
             <section class="macho-card-dark macho-grid-depth macho-purple-wash macho-tilt">
@@ -133,7 +135,7 @@
                 <x-ui.table-shell title="Priority alerts" subtitle="Warning and critical conditions needing operator attention.">
                     @if ($recentHighAlerts->isEmpty())<x-ui.empty-state title="All clear" message="No recent warning or critical alerts are waiting for review." />
                     @else
-                        <div class="macho-table"><table><thead><tr><th>Severity</th><th>Alert</th><th>Site</th><th>Raised</th></tr></thead><tbody>@foreach ($recentHighAlerts as $alert)<tr><td><x-ui.severity-badge :severity="$alert->severity" /></td><td class="font-bold">{{ $alert->title }}</td><td>{{ $alert->site?->name ?? 'N/A' }}</td><td>{{ $alert->created_at->diffForHumans() }}</td></tr>@endforeach</tbody></table></div>
+                        <div class="macho-table macho-table-stacked"><table><thead><tr><th>Severity</th><th>Alert</th><th>Site</th><th>Raised</th></tr></thead><tbody>@foreach ($recentHighAlerts as $alert)<tr><td data-label="Severity" class="whitespace-nowrap"><x-ui.severity-badge :severity="$alert->severity" /></td><td data-label="Alert" class="font-bold">{{ $alert->title }}</td><td data-label="Site">{{ $alert->site?->name ?? 'N/A' }}</td><td data-label="Raised">{{ $alert->created_at->diffForHumans() }}</td></tr>@endforeach</tbody></table></div>
                     @endif
                     <div class="mt-4 flex flex-wrap gap-3"><a href="{{ route('alerts.index') }}" class="macho-secondary-action">Open alerts</a><a href="{{ route('notification-settings.index') }}" class="macho-secondary-action">Notification readiness</a></div>
                 </x-ui.table-shell>

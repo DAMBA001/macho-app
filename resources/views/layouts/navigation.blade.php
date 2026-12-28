@@ -74,6 +74,15 @@
             <div class="truncate text-xs text-slate-400"><span class="capitalize text-cyan-300">{{ $user->role ?? 'viewer' }}</span> · {{ $user->email }}</div>
         </div>
 
+        @if ($user->is_platform_admin && \Illuminate\Support\Facades\Route::has('platform.index'))
+            <a href="{{ route('platform.index') }}"
+               @if (request()->routeIs('platform.*')) aria-current="page" @endif
+               class="macho-sidebar-link {{ request()->routeIs('platform.*') ? 'macho-sidebar-link-active' : '' }}">
+                @include('workspace.partials.icon', ['name' => 'shield', 'class' => 'h-5 w-5 shrink-0'])
+                {{ __('Platform admin') }}
+            </a>
+        @endif
+
         <a href="{{ route('profile.edit') }}"
            @if (request()->routeIs('profile.*')) aria-current="page" @endif
            class="macho-sidebar-link {{ request()->routeIs('profile.*') ? 'macho-sidebar-link-active' : '' }}">

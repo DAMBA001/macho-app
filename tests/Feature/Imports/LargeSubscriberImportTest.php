@@ -5,7 +5,11 @@ namespace Tests\Feature\Imports;
 use App\Models\Package;
 use App\Models\Subscriber;
 use App\Models\SubscriberImport;
+use App\Services\Developer\ApiAbilities;
+use App\Services\Developer\ApiTokens;
+use App\Tenancy\TenantContext;
 use Illuminate\Foundation\Testing\DatabaseMigrations;
+use Illuminate\Foundation\Testing\RefreshDatabaseState;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
@@ -16,6 +20,17 @@ use Tests\TestCase;
 class LargeSubscriberImportTest extends TestCase
 {
     use CreatesImports, DatabaseMigrations;
+
+    /** Some older migrations cannot roll back on SQLite, so drop the tables instead. */
+    public function runDatabaseMigrations()
+    {
+        $this->refreshTestDatabase();
+
+        $this->beforeApplicationDestroyed(function (): void {
+            $this->artisan('db:wipe');
+            RefreshDatabaseState::$migrated = false;
+        });
+    }
 
     protected function setUp(): void
     {
@@ -52,5 +67,12 @@ class LargeSubscriberImportTest extends TestCase
         $this->assertSame(1000, $import->created_rows);
         $this->assertSame(1000, Subscriber::query()->count());
         $this->assertSame([], Storage::disk('local')->allFiles());
+
+        $export = $this->get(route('exports.subscribers'))->assertOk()->streamedContent();
+        $this->assertCount(1001, array_filter(explode("\n", $export)));
+
+        [, $token] = app(ApiTokens::class)->create($this->owner, 'Import check', array_keys(ApiAbilities::all()));
+        app(TenantContext::class)->set(null);
+        $this->get('/api/v1/subscribers', ['Authorization' => 'Bearer '.$token])->assertOk()->assertJsonPath('meta.total', 1000);
     }
 }

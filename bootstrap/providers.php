@@ -14,6 +14,7 @@ use App\Providers\Modules\NetworkServiceProvider;
 use App\Providers\Modules\OperationsServiceProvider;
 use App\Providers\Modules\PackagesServiceProvider;
 use App\Providers\Modules\PaymentsServiceProvider;
+use App\Providers\Modules\PlatformServiceProvider;
 use App\Providers\Modules\PortalServiceProvider;
 use App\Providers\Modules\RadiusServiceProvider;
 use App\Providers\Modules\ReportingServiceProvider;
@@ -49,5 +50,6 @@ return [
     ExchangeServiceProvider::class,
     ImportsServiceProvider::class,
     DeveloperServiceProvider::class,
+    PlatformServiceProvider::class,
     MonitoringServiceProvider::class,
 ];

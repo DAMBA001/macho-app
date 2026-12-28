@@ -95,7 +95,7 @@ Events in `app/Events` are dispatched after the database transaction commits.
 
 Put controllers in `app/Http/Controllers/<Module>/`, services in `app/Services/<Module>/`, views in `resources/views/<module>/` and tests in `tests/Feature/<Module>/`.
 
-Protect sensitive actions with the `reconfirm` middleware. See `docs/ACCOUNT_SECURITY.md`.
+Protect sensitive actions with the `reconfirm` middleware. For file downloads, use `reconfirm:<landing route>` so the browser lands on a page that starts the download. See `docs/ACCOUNT_SECURITY.md`.
 
 Record audit entries for new module actions with `AuditLogger`.
 
@@ -112,7 +112,7 @@ Use the names in `config('billing.queues')`: `payments`, `network`, `messaging` 
 ## Tables
 
 - Foundation: `staff_invitations`, `audit_logs`, plus new columns on `accounts`, `users` and `mikrotik_devices`
-- Customers: `packages`, `package_routers`, `subscribers`, `subscriber_notes`, `service_extensions`
+- Customers: `packages`, `package_routers`, `subscribers`, `subscriber_notes`, `subscriber_imports`, `service_extensions`
 - Network: `router_connections`, `router_operations`, `router_backups`, `network_sessions`, `access_attempts`, `subscriber_expirations`, `router_status_events`
 - Billing: `integrations`, `invoices`, `invoice_items`, `payments`, `payment_events`, `ledger_entries`, `number_sequences`
 - Sales and messaging: `voucher_batches`, `vouchers`, `message_templates`, `messages`

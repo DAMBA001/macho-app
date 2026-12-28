@@ -31,6 +31,7 @@ class ConsoleNavigationTest extends TestCase
         'exports.index' => 'exports',
         'audit.index' => 'audit',
         'developer.index' => 'developer',
+        'getting-started.index' => 'getting-started',
     ];
 
     public function test_owner_sees_every_monitoring_link(): void

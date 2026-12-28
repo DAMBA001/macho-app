@@ -16,15 +16,19 @@ Route::get('/search', [SearchController::class, 'index'])
 Route::prefix('exports')->name('exports.')->controller(ExportController::class)->group(function () {
     Route::get('/', 'index')->middleware('can:reports.view')->name('index');
 
-    Route::get('/subscribers', 'subscribers')
-        ->middleware(['can:subscribers.export', 'throttle:exchange-exports'])
-        ->name('subscribers');
+    $exports = [
+        'subscribers' => ['can:subscribers.export'],
+        'payments' => ['can:payments.export'],
+        'sessions' => ['can:sessions.view', 'can:reports.view'],
+    ];
 
-    Route::get('/payments', 'payments')
-        ->middleware(['can:payments.export', 'throttle:exchange-exports'])
-        ->name('payments');
+    foreach ($exports as $export => $permissions) {
+        Route::get("/{$export}", $export)
+            ->middleware([...$permissions, "reconfirm:exports.{$export}.ready", 'throttle:exchange-exports'])
+            ->name($export);
 
-    Route::get('/sessions', 'sessions')
-        ->middleware(['can:sessions.view', 'can:reports.view', 'throttle:exchange-exports'])
-        ->name('sessions');
+        Route::get("/{$export}/ready", 'ready')
+            ->middleware([...$permissions, 'reconfirm'])
+            ->name("{$export}.ready");
+    }
 });

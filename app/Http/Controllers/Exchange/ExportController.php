@@ -91,6 +91,31 @@ class ExportController extends Controller
         ]);
     }
 
+    /**
+     * Page shown after password confirmation. It starts the download and
+     * keeps the user in the console.
+     */
+    public function ready(Request $request): View
+    {
+        $this->account();
+
+        $export = explode('.', (string) $request->route()->getName())[1];
+
+        $query = $request->getQueryString();
+        $back = match (true) {
+            $request->user()->can(Permission::ReportsView->value) => route('exports.index').'#export-'.$export,
+            $export === 'subscribers' => route('subscribers.index'),
+            $export === 'payments' => route('payments.index'),
+            default => route('sessions.index'),
+        };
+
+        return view('exchange.ready', [
+            'export' => $export,
+            'download' => route("exports.{$export}").($query ? '?'.$query : ''),
+            'back' => $back,
+        ]);
+    }
+
     public function subscribers(Request $request): StreamedResponse|RedirectResponse
     {
         $account = $this->account();
