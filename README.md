@@ -4,6 +4,31 @@ MACHO APP is becoming a multi-tenant ISP billing and network management platform
 
 The billing work lives on the `cursor/billing-shared-schema-e14c` branch and is proposed for `master` in [#1](https://github.com/DAMBA001/macho-app/pull/1). This is a staging prototype for demonstration and internal testing.
 
+## Checkpoint
+
+Days 1 to 6 are integrated on `cursor/billing-shared-schema-e14c`. Day 7 is partly done. `master` has not been changed, and nothing has been deployed.
+
+| Day 7 area | Pull request | Branch | Status |
+| --- | --- | --- | --- |
+| End-to-end tests | [#32](https://github.com/DAMBA001/macho-app/pull/32) | `cursor/end-to-end-tests-6795` | Open, CI green |
+| Security fixes | [#34](https://github.com/DAMBA001/macho-app/pull/34) | `cursor/security-hardening-61aa` | Open, CI green |
+| Onboarding checklist and platform admin | [#35](https://github.com/DAMBA001/macho-app/pull/35) | `cursor/onboarding-platform-admin-ab13` | Open, CI green |
+| Staging deployment and handover | [#33](https://github.com/DAMBA001/macho-app/pull/33) | `cursor/staging-handover-5864` | Open, CI green |
+| UI fixes | None yet | | In progress |
+
+### Remaining steps
+
+1. Merge #32, #33, #34 and #35 into `cursor/billing-shared-schema-e14c` with `git merge --no-ff origin/<branch> -m "Merge pull request #<number> from DAMBA001/<branch>"`.
+2. Finish the UI fixes using the Day 7 area 3 prompt below, unless a UI fixes pull request into `cursor/billing-shared-schema-e14c` already exists. Merge it the same way with `git merge --no-ff`.
+3. Run `php artisan test tests/Feature/EndToEnd tests/Feature/Security tests/Feature/Platform` and fix any failures caused by combining the areas.
+4. Check that suspension audit entries still record the platform admin. #34 makes audit entries ignore a signed-in user from another workspace, and #35 relies on storing that admin's user ID.
+5. Update the "Day 7 integration work" section of `docs/HANDOVER.md` to link `docs/END_TO_END.md`, `docs/SECURITY_REVIEW.md`, `docs/UI_REVIEW.md` and `docs/PLATFORM_ADMIN.md`. Add `php artisan platform:grant-admin {email}` and `SESSION_SECURE_COOKIE=true` to `docs/STAGING.md` and `docs/HANDOVER.md` where they are missing.
+6. Raise the default `DB_QUEUE_RETRY_AFTER` in `config/queue.php` above the 120-second timeout of `CloseStaleSessions`, for example to 180.
+7. Run the full suite with `php artisan test`, preferably on PostgreSQL, plus `python -m unittest discover -s scanner` and `npm run build`.
+8. In a browser, check `/getting-started` and `/platform`, including suspending and restoring a workspace.
+9. Update this README to mark Day 7 integrated, link `docs/STAGING.md` and `docs/HANDOVER.md` from the Deployment section, and remove this checkpoint.
+10. Push `cursor/billing-shared-schema-e14c`, update the description of [#1](https://github.com/DAMBA001/macho-app/pull/1) and wait for CI to pass. Do not touch `master`.
+
 ## End goal
 
 The long-term goal is a complete ISP billing system with the full range of capabilities offered by Centipid Billing, plus improvements of its own. One platform should handle both sides of running an ISP:
@@ -38,7 +63,7 @@ A shared schema and service contracts were written first on `cursor/billing-shar
 
 ## Current progress
 
-Days 1 to 6 are integrated, and CI passes on PostgreSQL 16. Day 7, integration, testing and handover, is next. The [Day 7 prompts](#day-7-prompts) below describe its five areas.
+Days 1 to 6 are integrated, and CI passes on PostgreSQL 16. Day 7, integration, testing and handover, is in progress. See the [checkpoint](#checkpoint) for its status.
 
 ## Sprints
 
@@ -52,7 +77,7 @@ Each day of the seven-day plan is one sprint.
 | Day 4 | Captive portal, vouchers and invoices | Integrated |
 | Day 5 | Customer portal and operations | Integrated |
 | Day 6 | Reporting, data exchange and API | Integrated |
-| Day 7 | Integration, testing and handover | Not started |
+| Day 7 | Integration, testing and handover | In progress |
 
 ### Day 1: Foundation and shared contracts
 
@@ -116,7 +141,7 @@ Each day of the seven-day plan is one sprint.
 
 ### Day 7: Integration, testing and handover
 
-**Status:** Not started. Stabilizes the build and demonstrates it end to end.
+**Status:** In progress. Stabilizes the build and demonstrates it end to end.
 
 - An end-to-end test of the full loop from signup to payment, access and expiry.
 - Security and UI fixes for blocking issues.
