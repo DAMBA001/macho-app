@@ -18,6 +18,7 @@ use App\Providers\Modules\ReportingServiceProvider;
 use App\Providers\Modules\SessionsServiceProvider;
 use App\Providers\Modules\StaffServiceProvider;
 use App\Providers\Modules\SubscribersServiceProvider;
+use App\Providers\Modules\SupportServiceProvider;
 use App\Providers\Modules\VouchersServiceProvider;
 use App\Providers\Modules\WorkspaceServiceProvider;
 use App\Providers\MonitoringServiceProvider;
@@ -40,6 +41,7 @@ return [
     HotspotServiceProvider::class,
     VouchersServiceProvider::class,
     PortalServiceProvider::class,
+    SupportServiceProvider::class,
     OperationsServiceProvider::class,
     ReportingServiceProvider::class,
     DeveloperServiceProvider::class,

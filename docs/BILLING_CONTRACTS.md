@@ -48,8 +48,9 @@ Unknown roles and inactive users have no permissions. `RolePermissionService` ap
 | `SessionController` | Sessions (implemented) |
 | `PaymentService`, `PaymentGateway`, `Ledger` | Payments (implemented) |
 | `Messenger`, `MessageGateway` | Messaging (implemented) |
-| `InvoiceService` | Invoicing |
-| `VoucherService` | Vouchers |
+| `InvoiceService` | Invoicing (implemented) |
+| `VoucherService` | Vouchers (implemented) |
+| `TicketService` | Support |
 
 Bind implementations in `app/Providers/Modules/<Module>ServiceProvider.php`. Register gateway adapters from the owning module's service provider by merging into `billing.payment_gateways` or `billing.message_gateways`. Until an owner lands its implementation, other modules should mock the contract in tests.
 

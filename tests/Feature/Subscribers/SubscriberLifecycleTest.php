@@ -173,7 +173,7 @@ class SubscriberLifecycleTest extends TestCase
 
         $links = $this->get(route('subscribers.show', $subscriber))->viewData('links');
         $expected = ['Payments', 'Sessions', 'Messages'];
-        foreach (['Invoices' => 'invoices.index', 'Send message' => 'messages.compose'] as $label => $name) {
+        foreach (['Invoices' => 'invoices.index', 'Send message' => 'messages.compose', 'Tickets' => 'tickets.index', 'Equipment' => 'equipment.index'] as $label => $name) {
             if (Route::has($name)) {
                 $expected[] = $label;
             }

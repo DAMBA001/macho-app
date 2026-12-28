@@ -129,7 +129,13 @@
                                 @continue(blank($detail))
                                 <div>
                                     <dt class="text-xs font-bold uppercase tracking-wide text-slate-500">{{ $name }}</dt>
-                                    <dd class="mt-1 text-sm text-slate-900 break-words">{{ $detail }}</dd>
+                                    <dd class="mt-1 text-sm text-slate-900 break-words">
+                                        @if ($name === 'Invoice' && auth()->user()?->can('invoices.view'))
+                                            <a href="{{ route('invoices.show', $payment->invoice) }}" class="macho-inline-link">{{ $detail }}</a>
+                                        @else
+                                            {{ $detail }}
+                                        @endif
+                                    </dd>
                                 </div>
                             @endforeach
                         </dl>

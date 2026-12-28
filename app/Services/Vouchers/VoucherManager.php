@@ -18,6 +18,7 @@ use App\Models\Package;
 use App\Models\Subscriber;
 use App\Models\Voucher;
 use App\Models\VoucherBatch;
+use App\Services\Hotspot\HotspotSettings;
 use App\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
 use DomainException;
@@ -42,6 +43,7 @@ class VoucherManager implements VoucherService
         private readonly AuditLogger $audit,
         private readonly VoucherCodes $codes,
         private readonly VoucherPackages $packages,
+        private readonly HotspotSettings $hotspot,
     ) {}
 
     public function generate(VoucherBatchRequest $request): VoucherBatch
@@ -243,6 +245,7 @@ class VoucherManager implements VoucherService
         return $this->subscribers->create([
             'type' => SubscriberType::Hotspot,
             'name' => (string) config('vouchers.subscriber_name'),
+            'username' => $this->hotspot->username($this->tenant->account()),
             'package_id' => $package->id,
             'mikrotik_device_id' => $router?->id,
         ]);

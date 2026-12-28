@@ -107,7 +107,8 @@ class RouterScanJobTest extends TestCase
         });
         $this->app->instance(MikrotikPullMonitoringService::class, $pull);
 
-        Artisan::call('queue:work', ['--queue' => 'network', '--stop-when-empty' => true]);
+        // The test process can already exceed the worker's default memory limit.
+        Artisan::call('queue:work', ['--queue' => 'network', '--memory' => 4096, '--stop-when-empty' => true]);
 
         $this->assertSame(0, DB::table('jobs')->count());
         $this->assertSame(0, DB::table('failed_jobs')->count());
@@ -134,7 +135,7 @@ class RouterScanJobTest extends TestCase
         $this->assertTrue($lock->get());
 
         $job->enqueue();
-        Artisan::call('queue:work', ['--queue' => 'network', '--once' => true]);
+        Artisan::call('queue:work', ['--queue' => 'network', '--memory' => 4096, '--once' => true]);
 
         $this->assertDatabaseCount('scan_results', 0);
         $this->assertSame(1, DB::table('jobs')->count());

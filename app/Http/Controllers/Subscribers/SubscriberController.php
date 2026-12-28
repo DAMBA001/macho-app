@@ -33,6 +33,8 @@ class SubscriberController extends Controller
         'Messages' => ['messages.index', Permission::MessagesView],
         'Invoices' => ['invoices.index', Permission::InvoicesView],
         'Send message' => ['messages.compose', Permission::MessagesSend],
+        'Tickets' => ['tickets.index', Permission::TicketsView],
+        'Equipment' => ['equipment.index', Permission::EquipmentView],
     ];
 
     public function __construct(

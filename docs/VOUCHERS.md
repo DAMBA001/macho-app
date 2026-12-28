@@ -19,7 +19,7 @@ The vouchers module issues single-use codes that give one period of a package. S
 
 1. The code is uppercased and stripped of spaces, and its row is locked.
 2. Unknown, used, expired and void codes are refused. So are vouchers whose package is archived, switched off or unavailable on `$router`.
-3. Without a subscriber, a new hotspot subscriber is created on `$router`. With a subscriber, that subscriber must be active and of a type the package supports.
+3. Without a subscriber, a new hotspot subscriber is created on `$router` with a username that uses the captive portal's prefix. With a subscriber, that subscriber must be active and of a type the package supports.
 4. The voucher is marked redeemed and `SubscriberService::renew` extends service with reason `voucher` and the voucher as its source.
 5. `VoucherRedeemed` is dispatched after the transaction commits.
 

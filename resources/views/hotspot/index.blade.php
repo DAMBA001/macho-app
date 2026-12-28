@@ -74,7 +74,7 @@
 
             <div class="grid gap-6 lg:grid-cols-2">
                 <div class="space-y-6">
-                    <x-ui.card title="Customer usernames" subtitle="Each purchase creates a new hotspot customer with a generated username.">
+                    <x-ui.card title="Customer usernames" subtitle="Each purchase or voucher redemption creates a new hotspot customer with a generated username.">
                         <form method="POST" action="{{ route('hotspot.update') }}" class="space-y-4">
                             @csrf
                             @method('PATCH')

@@ -6,7 +6,7 @@ Each router with the Hotspot service has a public portal at `/captive/{slug}/{ro
 
 - **Buy** a live hotspot or data bundle package that is available on that router and costs more than zero. The portal creates a new hotspot customer, sends a mobile money prompt for the package price, waits for the payment, then shows the customer's username and password and logs them in on the router.
 - **Log in** with an existing username and password.
-- **Redeem a voucher** when the vouchers module is enabled.
+- **Redeem a voucher** once. The portal creates a new hotspot customer, shows the username and password and logs them in on the router.
 
 When the workspace has terms of service, customers must accept them before paying.
 
@@ -36,7 +36,7 @@ To remove the portal, restore the default page with `/ip hotspot reset-html [fin
 
 ## Usernames
 
-Purchases create usernames from the workspace prefix and eight random characters. The prefix may use letters, digits and `. _ @ + -`, up to 16 characters.
+Purchases and voucher redemptions create usernames from the workspace prefix and eight random characters. The prefix may use letters, digits and `. _ @ + -`, up to 16 characters.
 
 ## Settings
 

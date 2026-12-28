@@ -73,8 +73,13 @@ class ConsoleNavigation
             ['Vouchers', 'vouchers.index', Permission::VouchersView, 'packages', 'isp', 'Generate and print access vouchers.'],
             ['Captive portal', 'hotspot.index', Permission::WorkspaceManage, 'wifi', 'isp', 'Set up the page hotspot customers use to buy access.'],
             ['Messages', 'messages.index', Permission::MessagesView, 'bell', 'isp', 'Review messages sent to subscribers.'],
+            ['Tickets', 'tickets.index', Permission::TicketsView, 'fault', 'isp', 'Follow up on customer support requests.'],
+            ['Leads', 'leads.index', Permission::LeadsView, 'team', 'isp', 'Track prospective customers.'],
+            ['Expenses', 'expenses.index', Permission::ExpensesView, 'report', 'isp', 'Record and review business expenses.'],
+            ['Equipment', 'equipment.index', Permission::EquipmentView, 'router', 'isp', 'Manage equipment stock and assignments.'],
             ['Team', 'team.index', Permission::StaffView, 'team', 'workspace', 'See the staff in this workspace.'],
             ['Workspace settings', 'workspace.settings', Permission::WorkspaceManage, 'settings', 'workspace', 'Manage branding, support contacts and regional settings.'],
+            ['Customer portal', 'portal-settings.index', Permission::WorkspaceManage, 'settings', 'workspace', 'Set up the portal subscribers sign in to.'],
             ['Billing', 'billing.index', Permission::PlatformBillingManage, 'billing', 'workspace', 'Manage your MACHO APP subscription.'],
         ];
 
