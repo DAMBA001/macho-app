@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToAccount;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -9,6 +10,8 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class MikrotikDevice extends Model
 {
+    use BelongsToAccount;
+
     protected $fillable = [
         'account_id',
         'site_id',
@@ -66,11 +69,6 @@ class MikrotikDevice extends Model
     ];
 
     // ── RELATIONSHIPS ──────────────────────────────────────────
-
-    public function account(): BelongsTo
-    {
-        return $this->belongsTo(Account::class);
-    }
 
     public function site(): BelongsTo
     {

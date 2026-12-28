@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use Tests\Concerns\BypassesTenancyOutsideRequests;
 use Tests\TestCase;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use App\Models\User;
@@ -19,7 +20,7 @@ use App\Services\MikrotikScannerService;
 
 class MikrotikFreeScanTest extends TestCase
 {
-    use RefreshDatabase;
+    use BypassesTenancyOutsideRequests, RefreshDatabase;
 
     protected function setUp(): void
     {

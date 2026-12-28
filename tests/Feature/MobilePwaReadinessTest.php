@@ -4,11 +4,12 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Concerns\BypassesTenancyOutsideRequests;
 use Tests\TestCase;
 
 class MobilePwaReadinessTest extends TestCase
 {
-    use RefreshDatabase;
+    use BypassesTenancyOutsideRequests, RefreshDatabase;
 
     public function test_public_layout_includes_pwa_metadata_and_manifest_loads(): void
     {

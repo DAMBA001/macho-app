@@ -12,11 +12,12 @@ use App\Models\ScanResult;
 use App\Models\Site;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Concerns\BypassesTenancyOutsideRequests;
 use Tests\TestCase;
 
 class NetworkMapTest extends TestCase
 {
-    use RefreshDatabase;
+    use BypassesTenancyOutsideRequests, RefreshDatabase;
 
     public function test_chain_detail_page_renders_visual_map_content(): void
     {
@@ -97,7 +98,7 @@ class NetworkMapTest extends TestCase
 
         $this->actingAs($user)
             ->get(route('chains.show', $otherChain))
-            ->assertForbidden();
+            ->assertNotFound();
     }
 
     private function createUserAndAccount(string $companyName = 'TestCo'): array

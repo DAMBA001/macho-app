@@ -2,12 +2,14 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToAccount;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class DetectedDevice extends Model
 {
+    use BelongsToAccount;
+
     protected $fillable = [
         'account_id',
         'site_id',
@@ -46,14 +48,6 @@ class DetectedDevice extends Model
     public function scanResult(): BelongsTo
     {
         return $this->belongsTo(ScanResult::class);
-    }
-
-    public function observation(): HasOne
-    {
-        return $this->hasOne(DeviceObservation::class, 'mac_address', 'mac_address')
-            ->whereColumn('device_observations.account_id', 'detected_devices.account_id')
-            ->whereColumn('device_observations.site_id', 'detected_devices.site_id')
-            ->whereColumn('device_observations.mikrotik_device_id', 'detected_devices.mikrotik_device_id');
     }
 
     // ── SCOPES ─────────────────────────────────────────────────

@@ -9,11 +9,12 @@ use App\Models\MikrotikDevice;
 use App\Models\ScanResult;
 use App\Models\Site;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Concerns\BypassesTenancyOutsideRequests;
 use Tests\TestCase;
 
 class RescoreScanCommandTest extends TestCase
 {
-    use RefreshDatabase;
+    use BypassesTenancyOutsideRequests, RefreshDatabase;
 
     public function test_rescore_command_uses_persisted_sprint_50_and_51_evidence(): void
     {

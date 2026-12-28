@@ -16,6 +16,7 @@ use App\Models\ScanResult;
 use App\Models\Site;
 use App\Models\Subscription;
 use App\Models\User;
+use App\Tenancy\TenantContext;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
 
@@ -29,6 +30,12 @@ class DemoDataSeeder extends Seeder
         $this->call(PlanSeeder::class);
 
         $account = $this->account();
+
+        app(TenantContext::class)->runAs($account, fn () => $this->seedAccount($account));
+    }
+
+    private function seedAccount(Account $account): void
+    {
         $owner = $this->owner($account);
         $account->update(['owner_user_id' => $owner->id]);
 

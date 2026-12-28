@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\FaultAlertDelivery;
 use App\Models\FaultNotificationRule;
 use App\Models\NetworkFaultEvent;
+use App\Tenancy\TenantContext;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
@@ -37,11 +38,11 @@ class FaultAlertService
             'processed' => 0,
         ];
 
-        FaultAlertDelivery::query()
+        app(TenantContext::class)->acrossAccounts(fn () => FaultAlertDelivery::query()
             ->where('status', 'pending')
             ->latest()
             ->limit(100)
-            ->get()
+            ->get())
             ->each(function (FaultAlertDelivery $delivery) use (&$summary, $line): void {
                 $summary['pending_placeholders']++;
                 $line && $line('Pending placeholder delivery #' . $delivery->id . ' on ' . $delivery->channel . ': no external provider is connected.');

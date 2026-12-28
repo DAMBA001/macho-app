@@ -7,6 +7,7 @@ use App\Models\Event;
 use App\Models\GatewayHealth;
 use App\Models\MikrotikDevice;
 use App\Models\ScanResult;
+use App\Tenancy\TenantContext;
 use Illuminate\Support\Facades\DB;
 
 class MonitoringService
@@ -23,7 +24,7 @@ class MonitoringService
 
     public function dueDevices()
     {
-        return MikrotikDevice::query()
+        return app(TenantContext::class)->acrossAccounts(fn () => MikrotikDevice::query()
             ->where('monitoring_enabled', true)
             ->where(function ($query) {
                 $query->whereNull('next_scheduled_scan_at')
@@ -31,7 +32,7 @@ class MonitoringService
             })
             ->with(['account.activeSubscription.plan', 'site'])
             ->orderBy('next_scheduled_scan_at')
-            ->get();
+            ->get());
     }
 
     public function runDueScans(?callable $line = null): array
@@ -62,6 +63,11 @@ class MonitoringService
     }
 
     public function runDeviceScan(MikrotikDevice $device): array
+    {
+        return app(TenantContext::class)->runAs((int) $device->account_id, fn () => $this->scanDevice($device));
+    }
+
+    private function scanDevice(MikrotikDevice $device): array
     {
         $device->loadMissing(['account.activeSubscription.plan']);
 

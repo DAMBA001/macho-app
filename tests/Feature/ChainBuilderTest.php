@@ -10,11 +10,12 @@ use App\Models\MikrotikDevice;
 use App\Models\Site;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Concerns\BypassesTenancyOutsideRequests;
 use Tests\TestCase;
 
 class ChainBuilderTest extends TestCase
 {
-    use RefreshDatabase;
+    use BypassesTenancyOutsideRequests, RefreshDatabase;
 
     public function test_user_can_create_view_and_update_own_chain(): void
     {
@@ -154,13 +155,13 @@ class ChainBuilderTest extends TestCase
 
         $this->actingAs($user)
             ->get(route('chains.show', $otherChain))
-            ->assertForbidden();
+            ->assertNotFound();
 
         $this->actingAs($user)
             ->post(route('chains.nodes.store', $ownChain), [
                 'access_point_id' => $otherAccessPoint->id,
             ])
-            ->assertForbidden();
+            ->assertNotFound();
     }
 
     public function test_chain_index_only_shows_own_chains(): void

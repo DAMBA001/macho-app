@@ -8,11 +8,12 @@ use App\Models\MikrotikDevice;
 use App\Models\Site;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Concerns\BypassesTenancyOutsideRequests;
 use Tests\TestCase;
 
 class AccessPointInventoryTest extends TestCase
 {
-    use RefreshDatabase;
+    use BypassesTenancyOutsideRequests, RefreshDatabase;
 
     public function test_user_can_view_only_own_access_points_in_inventory(): void
     {
@@ -69,7 +70,7 @@ class AccessPointInventoryTest extends TestCase
 
         $this->actingAs($user)
             ->get(route('access-points.show', $otherAccessPoint))
-            ->assertForbidden();
+            ->assertNotFound();
 
         $this->actingAs($user)
             ->patch(route('access-points.update', $otherAccessPoint), [
@@ -78,7 +79,7 @@ class AccessPointInventoryTest extends TestCase
                 'notes' => null,
                 'status' => 'online',
             ])
-            ->assertForbidden();
+            ->assertNotFound();
 
         $this->assertDatabaseHas('access_points', [
             'id' => $otherAccessPoint->id,

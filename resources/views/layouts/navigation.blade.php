@@ -16,7 +16,8 @@
 
                 @php
                     $navPermissions = app(\App\Services\RolePermissionService::class);
-                    $navUnreadAlertCount = Auth::check() && Auth::user()->account
+                    $navCanReadMonitoring = $navPermissions->canReadOperationalData(Auth::user());
+                    $navUnreadAlertCount = $navCanReadMonitoring && Auth::user()->account
                         ? app(\App\Services\AlertService::class)->unreadCount(Auth::user()->account)
                         : 0;
                 @endphp
@@ -26,6 +27,7 @@
                         {{ __('Dashboard') }}
                     </x-nav-link>
 
+                    @if ($navCanReadMonitoring)
                     <x-nav-link :href="route('sites.index')" :active="request()->routeIs('sites.*')">
                         {{ __('Sites') }}
                     </x-nav-link>
@@ -62,12 +64,15 @@
                     <x-nav-link :href="route('reports.index')" :active="request()->routeIs('reports.*')">
                         {{ __('Reports') }}
                     </x-nav-link>
+                    @endif
 
-                    @if ($navPermissions->canManageTeam(Auth::user()))
+                    @if ($navPermissions->canManageOperationalData(Auth::user()))
                         <x-nav-link :href="route('scanner-readiness.index')" :active="request()->routeIs('scanner-readiness.*')">
                             {{ __('Scanner Readiness') }}
                         </x-nav-link>
+                    @endif
 
+                    @if ($navPermissions->canViewTeam(Auth::user()))
                         <x-nav-link :href="route('team.index')" :active="request()->routeIs('team.*')">
                             {{ __('Team') }}
                         </x-nav-link>
@@ -147,6 +152,7 @@
                 {{ __('Dashboard') }}
             </x-responsive-nav-link>
 
+            @if ($navCanReadMonitoring)
             <x-responsive-nav-link :href="route('sites.index')" :active="request()->routeIs('sites.*')">
                 {{ __('Sites') }}
             </x-responsive-nav-link>
@@ -183,12 +189,15 @@
             <x-responsive-nav-link :href="route('reports.index')" :active="request()->routeIs('reports.*')">
                 {{ __('Reports') }}
             </x-responsive-nav-link>
+            @endif
 
-            @if ($navPermissions->canManageTeam(Auth::user()))
+            @if ($navPermissions->canManageOperationalData(Auth::user()))
                 <x-responsive-nav-link :href="route('scanner-readiness.index')" :active="request()->routeIs('scanner-readiness.*')">
                     {{ __('Scanner Readiness') }}
                 </x-responsive-nav-link>
+            @endif
 
+            @if ($navPermissions->canViewTeam(Auth::user()))
                 <x-responsive-nav-link :href="route('team.index')" :active="request()->routeIs('team.*')">
                     {{ __('Team') }}
                 </x-responsive-nav-link>
