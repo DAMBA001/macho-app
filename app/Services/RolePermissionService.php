@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Enums\Permission;
 use App\Enums\Role;
+use App\Models\StaffInvitation;
 use App\Models\User;
 
 /**
@@ -92,6 +93,15 @@ class RolePermissionService
         $memberRole = $this->roleOf($member);
 
         return $memberRole === null || $this->canAssignRole($actor, $memberRole);
+    }
+
+    public function canManageInvitation(User $actor, StaffInvitation $invitation): bool
+    {
+        if ($actor->account_id === null || (int) $actor->account_id !== (int) $invitation->account_id) {
+            return false;
+        }
+
+        return $this->canAssignRole($actor, (string) $invitation->role);
     }
 
     public function ensureCanViewTeam(User $user): void

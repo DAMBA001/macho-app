@@ -10,16 +10,16 @@
     <div class="py-8">
         <div class="max-w-7xl mx-auto sm:px-6 lg:px-8 space-y-6">
             @if (session('success'))
-                <div class="p-4 bg-green-100 text-green-800 rounded-md">
-                    {{ session('success') }}
-                </div>
+                <x-ui.alert-banner role="status">{{ session('success') }}</x-ui.alert-banner>
             @endif
 
             @if (session('error'))
-                <div class="p-4 bg-red-100 text-red-800 rounded-md">
-                    {{ session('error') }}
-                </div>
+                <x-ui.alert-banner tone="error" role="alert">{{ session('error') }}</x-ui.alert-banner>
             @endif
+
+            @error('invitation')
+                <x-ui.alert-banner tone="error" role="alert">{{ $message }}</x-ui.alert-banner>
+            @enderror
 
             @if ($canManage)
             <div class="macho-card">
@@ -82,6 +82,8 @@
             </div>
             @endif
 
+            @include('staff.partials.invitations')
+
             <div class="macho-card overflow-hidden">
                 <div class="p-6">
                     <h3 class="text-lg font-black text-slate-950">Current Team</h3>
@@ -91,10 +93,10 @@
                             <thead>
                             <tr class="border-b">
                                 <th class="text-left py-3">Name</th>
-                                <th class="text-left py-3">Email</th>
+                                <th class="text-left py-3">Contact</th>
                                 <th class="text-left py-3">Role</th>
+                                <th class="text-left py-3">Status</th>
                                 <th class="text-left py-3">Last Login</th>
-                                <th class="text-left py-3">Created</th>
                                 <th class="py-3 !text-right">Actions</th>
                             </tr>
                             </thead>
@@ -103,15 +105,27 @@
                             @foreach ($members as $member)
                                 <tr class="border-b">
                                     <td class="py-3 font-semibold text-gray-900">{{ $member->name }}</td>
-                                    <td class="py-3">{{ $member->email }}</td>
+                                    <td class="py-3">
+                                        {{ $member->email }}
+                                        <span class="block text-xs text-gray-500">{{ $member->phone ?: 'No phone' }}</span>
+                                    </td>
                                     <td class="py-3">
                                         <x-ui.role-badge :role="$member->role" class="whitespace-nowrap" />
                                     </td>
-                                    <td class="py-3">{{ $member->last_login_at?->diffForHumans() ?? 'Never' }}</td>
-                                    <td class="py-3">{{ $member->created_at?->format('Y-m-d') }}</td>
+                                    <td class="py-3">
+                                        <x-ui.status-badge :status="$member->isActiveStaff() ? 'active' : 'inactive'" />
+                                    </td>
+                                    <td class="py-3">
+                                        {{ $member->last_login_at?->diffForHumans() ?? 'Never' }}
+                                        <span class="block text-xs text-gray-500">Added {{ $member->created_at?->copy()->setTimezone($timezone)->format('Y-m-d') }}</span>
+                                    </td>
                                     <td class="py-3">
                                         @if ($permissions->canChangeTeamMember(auth()->user(), $member))
                                             <div class="flex items-center justify-end gap-2">
+                                                <a href="{{ route('team.members.show', $member) }}"
+                                                   class="macho-secondary-action px-3 py-2 text-xs"
+                                                   aria-label="Manage {{ $member->name }}">Manage</a>
+
                                                 <form method="POST" action="{{ route('team.update', $member) }}" class="flex gap-2">
                                                     @csrf
                                                     @method('PATCH')
@@ -153,6 +167,15 @@
             </div>
             <div class="macho-card overflow-hidden">
                 <div class="p-6">
+                    <div class="mb-5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3" data-permission="revenue.view">
+                        <p class="text-sm font-bold text-emerald-900">Revenue figures</p>
+                        <p class="mt-1 text-sm text-emerald-900">
+                            Only these roles can see revenue totals:
+                            {{ collect($allRoles)->filter(fn ($role) => $role->allows(\App\Enums\Permission::RevenueView))->map(fn ($role) => ucfirst($role->value))->join(', ', ' and ') }}.
+                            Other roles that can view payments do not see revenue figures.
+                        </p>
+                    </div>
+
                     <details>
                     <summary class="cursor-pointer text-lg font-black text-slate-950">Role permissions</summary>
                     <p class="mt-1 text-sm text-gray-600">What each role is allowed to do in this account.</p>
@@ -175,8 +198,16 @@
                                     </td>
                                 </tr>
                                 @foreach ($groupPermissions as $permission)
-                                    <tr class="border-b">
-                                        <td class="py-2 pr-4 text-gray-800">{{ ucfirst(str_replace('_', ' ', explode('.', $permission->value)[1])) }}</td>
+                                    @php($isRevenue = $permission === \App\Enums\Permission::RevenueView)
+                                    <tr @class(['border-b', 'bg-emerald-50' => $isRevenue]) data-permission="{{ $permission->value }}">
+                                        <td class="py-2 pr-4 text-gray-800">
+                                            @if ($isRevenue)
+                                                <span class="font-bold">View revenue figures</span>
+                                                <span class="block text-xs text-gray-600">Revenue totals across the account (revenue.view)</span>
+                                            @else
+                                                {{ ucfirst(str_replace('_', ' ', explode('.', $permission->value)[1])) }}
+                                            @endif
+                                        </td>
                                         @foreach ($allRoles as $role)
                                             <td class="py-2 px-2 text-center">
                                                 @if ($role->allows($permission))

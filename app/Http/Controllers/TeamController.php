@@ -4,8 +4,10 @@ namespace App\Http\Controllers;
 
 use App\Enums\Permission;
 use App\Enums\Role;
+use App\Models\StaffInvitation;
 use App\Models\User;
 use App\Services\RolePermissionService;
+use App\Services\Staff\StaffMemberService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -32,6 +34,8 @@ class TeamController extends Controller
             'catalog' => $this->permissionCatalog(),
             'canManage' => $permissions->canManageTeam($actor),
             'permissions' => $permissions,
+            'invitations' => StaffInvitation::query()->with('inviter')->whereNull('accepted_at')->latest()->get(),
+            'timezone' => $actor->account?->timezone ?: 'UTC',
         ]);
     }
 
@@ -60,7 +64,7 @@ class TeamController extends Controller
         return back()->with('success', 'Team member added successfully.');
     }
 
-    public function update(Request $request, User $member, RolePermissionService $permissions): RedirectResponse
+    public function update(Request $request, User $member, RolePermissionService $permissions, StaffMemberService $staff): RedirectResponse
     {
         $actor = $request->user();
         $this->authorizeMember($actor, $member);
@@ -72,29 +76,32 @@ class TeamController extends Controller
         abort_unless($permissions->canChangeTeamMember($actor, $member), 403);
         abort_unless($permissions->canAssignRole($actor, $validated['role']), 403);
 
-        if ($permissions->roleOf($member) === Role::Owner && $validated['role'] !== Role::Owner->value) {
-            abort_unless($this->ownerCount($actor) > 1, 422, 'This account must keep at least one owner.');
-        }
+        $staff->change($actor, $member, function (User $actor, User $member) use ($permissions, $staff, $validated): void {
+            abort_unless($permissions->canAssignRole($actor, $validated['role']), 403);
 
-        $member->update([
-            'role' => $validated['role'],
-        ]);
+            if ($validated['role'] !== Role::Owner->value) {
+                $staff->ensureAnotherActiveOwner($member);
+            }
+
+            $member->update([
+                'role' => $validated['role'],
+            ]);
+        });
 
         return back()->with('success', 'Team member role updated successfully.');
     }
 
-    public function destroy(Request $request, User $member, RolePermissionService $permissions): RedirectResponse
+    public function destroy(Request $request, User $member, RolePermissionService $permissions, StaffMemberService $staff): RedirectResponse
     {
         $actor = $request->user();
         $this->authorizeMember($actor, $member);
 
         abort_unless($permissions->canChangeTeamMember($actor, $member), 403);
 
-        if ($permissions->roleOf($member) === Role::Owner) {
-            abort_unless($this->ownerCount($actor) > 1, 422, 'This account must keep at least one owner.');
-        }
-
-        $member->delete();
+        $staff->change($actor, $member, function (User $actor, User $member) use ($staff): void {
+            $staff->ensureAnotherActiveOwner($member);
+            $member->delete();
+        });
 
         return back()->with('success', 'Team member removed successfully.');
     }
@@ -102,13 +109,6 @@ class TeamController extends Controller
     private function authorizeMember(User $actor, User $member): void
     {
         abort_unless($member->account_id === $actor->account_id, 403);
-    }
-
-    private function ownerCount(User $actor): int
-    {
-        return User::where('account_id', $actor->account_id)
-            ->where('role', Role::Owner->value)
-            ->count();
     }
 
     /** @return array<string, list<Permission>> */
