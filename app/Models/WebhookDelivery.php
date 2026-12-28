@@ -10,6 +10,16 @@ class WebhookDelivery extends Model
 {
     use BelongsToAccount;
 
+    public const PENDING = 'pending';
+
+    public const RETRYING = 'retrying';
+
+    public const DELIVERED = 'delivered';
+
+    public const FAILED = 'failed';
+
+    public const CANCELLED = 'cancelled';
+
     protected $fillable = [
         'account_id',
         'webhook_id',
@@ -41,5 +51,10 @@ class WebhookDelivery extends Model
     public function webhook(): BelongsTo
     {
         return $this->belongsTo(Webhook::class, 'webhook_id');
+    }
+
+    public function isOpen(): bool
+    {
+        return in_array($this->status, [self::PENDING, self::RETRYING], true);
     }
 }
