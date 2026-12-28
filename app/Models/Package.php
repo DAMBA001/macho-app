@@ -10,6 +10,7 @@ use App\Models\Concerns\BelongsToAccount;
 use App\Support\Money;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -78,6 +79,11 @@ class Package extends Model
             'status' => PackageStatus::class,
             'duration_unit' => DurationUnit::class,
         ];
+    }
+
+    public function scopeOrdered(Builder $query): Builder
+    {
+        return $query->orderBy('sort_order')->orderBy('id');
     }
 
     public function subscribers(): HasMany
