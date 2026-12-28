@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Messaging\ComposeController;
 use App\Http\Controllers\Messaging\MessageController;
 use App\Http\Controllers\Messaging\MessageTemplateController;
 use App\Http\Controllers\Messaging\SmsProviderController;
@@ -11,6 +12,21 @@ use Illuminate\Support\Facades\Route;
 
 Route::prefix('messages')->name('messages.')->group(function () {
     Route::get('/', [MessageController::class, 'index'])->middleware('can:messages.view')->name('index');
+
+    Route::prefix('compose')->middleware(['can:messages.send', 'can:subscribers.view'])
+        ->controller(ComposeController::class)->group(function () {
+            Route::get('/', 'create')->name('compose');
+            Route::get('/subscribers', 'subscribers')->name('compose.subscribers');
+            Route::post('/review', 'review')->name('compose.review');
+
+            Route::prefix('review/{draft}')->whereUuid('draft')->name('compose.')->group(function () {
+                Route::get('/', 'confirm')->name('confirm');
+                Route::post('/', 'send')->middleware('throttle:messaging-compose')->name('send');
+                Route::post('/credentials', 'credentials')
+                    ->middleware(['can:subscribers.view_credentials', 'reconfirm', 'throttle:messaging-compose'])
+                    ->name('credentials');
+            });
+        });
 
     Route::get('/templates', [MessageTemplateController::class, 'index'])->middleware('can:messages.view')->name('templates.index');
     Route::put('/templates/{event}', [MessageTemplateController::class, 'update'])

@@ -92,8 +92,11 @@
                                         </td>
                                         <td class="whitespace-nowrap">{{ $message->eventLabel() }}</td>
                                         <td class="max-w-md">
-                                            @if ($message->event === 'credentials' && ! $canViewCredentials)
+                                            @php $hidden = $message->hiddenReason(auth()->user()); @endphp
+                                            @if ($hidden === 'credentials')
                                                 <span class="text-slate-500">Hidden credentials</span>
+                                            @elseif ($hidden === 'voucher')
+                                                <span class="text-slate-500">Hidden voucher code</span>
                                             @else
                                                 {{ \Illuminate\Support\Str::limit($message->body, 90) }}
                                             @endif

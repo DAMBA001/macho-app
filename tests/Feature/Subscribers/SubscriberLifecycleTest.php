@@ -172,7 +172,13 @@ class SubscriberLifecycleTest extends TestCase
         $routes->refreshNameLookups();
 
         $links = $this->get(route('subscribers.show', $subscriber))->viewData('links');
-        $this->assertSame(['Payments', 'Sessions', 'Messages'], array_keys($links));
+        $expected = ['Payments', 'Sessions', 'Messages'];
+        foreach (['Invoices' => 'invoices.index', 'Send message' => 'messages.compose'] as $label => $name) {
+            if (Route::has($name)) {
+                $expected[] = $label;
+            }
+        }
+        $this->assertSame($expected, array_keys($links));
         $this->assertStringContainsString('subscriber_id='.$subscriber->id, $links['Payments']);
 
         $links = $this->actingAs($this->member($this->account, 'viewer'))->get(route('subscribers.show', $subscriber))->viewData('links');

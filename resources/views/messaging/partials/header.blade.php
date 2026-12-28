@@ -6,6 +6,9 @@
         </div>
 
         <nav class="flex flex-wrap gap-2" aria-label="Messaging">
+            @if (auth()->user()->can('messages.send') && auth()->user()->can('subscribers.view'))
+                <a href="{{ route('messages.compose', isset($subscriber) && $subscriber && ! $subscriber->trashed() ? ['subscriber_id' => $subscriber->id] : []) }}" class="{{ request()->routeIs('messages.compose', 'messages.compose.*') ? 'macho-primary-action' : 'macho-secondary-action' }}">Compose</a>
+            @endif
             <a href="{{ route('messages.index') }}" class="{{ request()->routeIs('messages.index', 'messages.show') ? 'macho-primary-action' : 'macho-secondary-action' }}">Delivery log</a>
             <a href="{{ route('messages.templates.index') }}" class="{{ request()->routeIs('messages.templates.*') ? 'macho-primary-action' : 'macho-secondary-action' }}">Templates</a>
             @can('integrations.manage')

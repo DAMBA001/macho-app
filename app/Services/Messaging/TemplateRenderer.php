@@ -17,13 +17,16 @@ class TemplateRenderer
 
     /**
      * @param  array<string, scalar|null>  $variables
+     * @param  list<string>  $verbatim  Variables inserted exactly as given, such as passwords.
      */
-    public function render(string $template, array $variables): string
+    public function render(string $template, array $variables, array $verbatim = []): string
     {
         $values = [];
 
         foreach ($variables as $name => $value) {
-            $values[(string) $name] = $this->value($value);
+            $values[(string) $name] = in_array((string) $name, $verbatim, true)
+                ? (string) $value
+                : $this->value($value);
         }
 
         // One pass, so a value that contains a placeholder is left as written.

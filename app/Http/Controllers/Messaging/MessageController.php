@@ -4,7 +4,6 @@ namespace App\Http\Controllers\Messaging;
 
 use App\Enums\MessageEvent;
 use App\Enums\MessageStatus;
-use App\Enums\Permission;
 use App\Http\Controllers\Controller;
 use App\Models\Message;
 use App\Models\Subscriber;
@@ -74,11 +73,10 @@ class MessageController extends Controller
             'subscriber' => filled($filters['subscriber_id'] ?? null) ? Subscriber::withTrashed()->find($filters['subscriber_id']) : null,
             'provider' => $this->provider->status(),
             'timezone' => $account->timezone ?: config('billing.defaults.timezone'),
-            'canViewCredentials' => $request->user()->can(Permission::SubscribersViewCredentials->value),
         ]);
     }
 
-    public function show(Request $request, Message $message): View
+    public function show(Message $message): View
     {
         $account = $this->tenant->account();
         $message->load(['subscriber', 'integration', 'user']);
@@ -87,7 +85,6 @@ class MessageController extends Controller
             'message' => $message,
             'timezone' => $account->timezone ?: config('billing.defaults.timezone'),
             'currency' => $account->currency,
-            'canViewCredentials' => $request->user()->can(Permission::SubscribersViewCredentials->value),
         ]);
     }
 }

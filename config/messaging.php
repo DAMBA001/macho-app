@@ -33,6 +33,14 @@ return [
 
     'test_sends_per_minute' => 5,
 
+    'compose' => [
+        /* Most subscribers one composed message can go to. */
+        'max_recipients' => (int) env('MESSAGING_MAX_RECIPIENTS', 200),
+        /* Subscribers listed at a time in the recipient picker. */
+        'search_limit' => 50,
+        'sends_per_minute' => (int) env('MESSAGING_SENDS_PER_MINUTE', 10),
+    ],
+
     /*
      * Default SMS templates. Accounts override them in message_templates.
      * Variables are written as {{variable}}.
@@ -62,6 +70,24 @@ return [
             'body' => '{{company}}: Hi {{name}}, your {{package}} service has expired. Renew account {{account_number}} to reconnect.',
             'variables' => [],
         ],
+        'invoice_issued' => [
+            'label' => 'Invoice issued',
+            'description' => 'Sent when an invoice is issued to a subscriber.',
+            'body' => '{{company}}: Hi {{name}}, invoice {{invoice_number}} for {{amount}} is due {{due_at}}. Account {{account_number}}.',
+            'variables' => ['invoice_number', 'amount', 'due_at'],
+        ],
+        'credentials' => [
+            'label' => 'Credentials',
+            'description' => 'Sent when staff send a subscriber their login details.',
+            'body' => '{{company}}: Your login details. Username: {{username}} Password: {{password}}',
+            'variables' => ['password'],
+        ],
+        'payment_instructions' => [
+            'label' => 'Payment instructions',
+            'description' => 'Sent when staff send a subscriber instructions for paying. Add your payment details here.',
+            'body' => '{{company}}: Hi {{name}}, pay {{amount}} for {{package}} using account number {{account_number}}.',
+            'variables' => ['amount'],
+        ],
     ],
 
     'common_variables' => ['company', 'name', 'account_number', 'username', 'package', 'expires_at', 'support_phone'],
@@ -74,9 +100,12 @@ return [
         'package' => 'Package name',
         'expires_at' => 'Service expiry date and time',
         'support_phone' => 'Your support phone number',
-        'amount' => 'Payment amount',
+        'amount' => 'Amount',
         'reference' => 'Payment reference',
         'voucher_code' => 'Voucher code',
+        'password' => 'Subscriber password',
+        'invoice_number' => 'Invoice number',
+        'due_at' => 'Invoice due date',
     ],
 
 ];

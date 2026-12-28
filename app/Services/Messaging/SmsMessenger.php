@@ -96,6 +96,24 @@ class SmsMessenger implements Messenger
             return null;
         }
 
+        unset($variables['password']);
+
+        if ($event === MessageEvent::Credentials) {
+            $subscriber = Subscriber::query()->where('account_id', $accountId)->find($subscriber->getKey());
+
+            if ($subscriber === null || (string) $subscriber->access_password === '') {
+                return null;
+            }
+
+            $variables['password'] = (string) $subscriber->access_password;
+            $variables['username'] = $subscriber->username;
+        }
+
+        if ($event === MessageEvent::PaymentInstructions && ! isset($variables['amount'])) {
+            $subscriber->loadMissing('package');
+            $variables['amount'] = $subscriber->package?->price()->format();
+        }
+
         $account = $this->tenant->account();
         $recipient = $this->recipients->normalize($subscriber->phone, $account);
 
@@ -103,9 +121,13 @@ class SmsMessenger implements Messenger
             return null;
         }
 
-        $body = $this->renderer->render($template->body, $this->templates->values($subscriber, $account, $variables));
+        $body = $this->renderer->render($template->body, $this->templates->values($subscriber, $account, $variables), ['password']);
 
         if ($body === '') {
+            return null;
+        }
+
+        if ($event === MessageEvent::Credentials && mb_strlen($body) > (int) config('messaging.max_body_length')) {
             return null;
         }
 
