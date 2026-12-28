@@ -221,7 +221,7 @@ class ReportTest extends TestCase
             'site_id' => $site->id,
             'mikrotik_device_id' => $device->id,
             'scan_result_id' => $scan->id,
-            'mac_address' => 'AA:BB:CC:50:00:'.$scan->id,
+            'mac_address' => sprintf('AA:BB:CC:50:%02X:%02X', ($scan->id >> 8) & 0xFF, $scan->id & 0xFF),
             'vendor' => 'TP-Link',
             'source_bridge' => true,
             'source_dhcp' => true,
