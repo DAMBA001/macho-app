@@ -112,4 +112,12 @@ class User extends Authenticatable implements MustVerifyEmail
     {
         return $this->two_factor_secret !== null && $this->two_factor_confirmed_at !== null;
     }
+
+    /**
+     * Whether this staff member may still use the account.
+     */
+    public function isActiveStaff(): bool
+    {
+        return $this->is_active !== false;
+    }
 }

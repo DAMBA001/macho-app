@@ -36,4 +36,24 @@ class StaffInvitation extends Model
     {
         return $this->belongsTo(User::class, 'invited_by');
     }
+
+    public static function hashToken(string $token): string
+    {
+        return hash('sha256', $token);
+    }
+
+    public function isAccepted(): bool
+    {
+        return $this->accepted_at !== null;
+    }
+
+    public function isExpired(): bool
+    {
+        return $this->expires_at->lte(now());
+    }
+
+    public function isPending(): bool
+    {
+        return ! $this->isAccepted() && ! $this->isExpired();
+    }
 }
