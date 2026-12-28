@@ -12,6 +12,7 @@ use App\Services\DeviceObservationService;
 use App\Services\FaultDetectionService;
 use App\Services\MikrotikPushSnapshotService;
 use App\Services\NetworkFaultIntelligenceService;
+use App\Tenancy\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -26,6 +27,7 @@ class FaultRecoveryTest extends TestCase
     public function test_chain_faults_close_on_recovery_and_ap_status_follows_scans(): void
     {
         [, $account] = $this->owner();
+        app(TenantContext::class)->set($account);
         [$site, $device] = $this->network($account);
         $ids = ['account_id' => $account->id, 'site_id' => $site->id];
         $chain = Chain::create($ids + ['mikrotik_device_id' => $device->id, 'name' => 'Chain']);
@@ -60,6 +62,7 @@ class FaultRecoveryTest extends TestCase
     public function test_failed_scans_leave_ap_status_alone(): void
     {
         [, $account] = $this->owner();
+        app(TenantContext::class)->set($account);
         [, $device] = $this->network($account);
         $a = $this->accessPoint($device, self::A);
 
@@ -71,6 +74,7 @@ class FaultRecoveryTest extends TestCase
     public function test_intelligence_events_close_when_the_network_recovers(): void
     {
         [, $account] = $this->owner();
+        app(TenantContext::class)->set($account);
         [$site, $device] = $this->network($account);
         $intelligence = app(NetworkFaultIntelligenceService::class);
         $observations = app(DeviceObservationService::class);
@@ -106,6 +110,7 @@ class FaultRecoveryTest extends TestCase
     public function test_full_push_snapshots_update_ap_status_and_heartbeats_do_not(): void
     {
         [, $account] = $this->owner();
+        app(TenantContext::class)->set($account);
         [, $device] = $this->network($account);
         $a = $this->accessPoint($device, self::A);
         $b = $this->accessPoint($device, self::B);

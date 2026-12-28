@@ -67,7 +67,7 @@ class ActionAuditTest extends TestCase
         $this->assertSame('Second Site', $this->entry('site.created')->new_values['name']);
 
         $this->post(route('mikrotik-devices.store', $site), [
-            'name' => 'Edge', 'host' => '10.0.0.1', 'ssh_port' => 22, 'username' => 'ops',
+            'name' => 'Edge', 'host' => '8.8.4.4', 'ssh_port' => 22, 'username' => 'ops',
             'password' => 'router-secret', 'connection_type' => 'ssh',
         ])->assertRedirect();
         $this->assertSame('[redacted]', $this->entry('router.created')->new_values['encrypted_password']);

@@ -42,6 +42,7 @@ class AccountSecurityTest extends TestCase
 
         $this->post('/register', $this->registration())->assertRedirect(route('dashboard', absolute: false));
         $this->assertAuthenticated();
+        $this->assertDatabaseHas('audit_logs', ['action' => 'account.registered']);
 
         $this->from(route('verification.notice'))->post(route('verification.send'))
             ->assertSessionHas('status', 'verification-link-failed');

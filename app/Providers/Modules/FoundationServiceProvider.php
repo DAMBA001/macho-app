@@ -3,8 +3,6 @@
 namespace App\Providers\Modules;
 
 use App\Http\Middleware\Foundation\AuditStaffActions;
-use App\Http\Middleware\Foundation\RequireMonitoringAccess;
-use App\Http\Middleware\Foundation\ResolvePushGatewayTenant;
 use App\Services\Foundation\ActionAuditRecorder;
 use App\Services\Foundation\AuthAuditListener;
 use Illuminate\Auth\Events\Login;
@@ -27,8 +25,6 @@ class FoundationServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->callAfterResolving(HttpKernel::class, function (HttpKernel $kernel): void {
-            $kernel->prependMiddlewareToGroup('api', ResolvePushGatewayTenant::class);
-            $kernel->appendMiddlewareToGroup('web', RequireMonitoringAccess::class);
             $kernel->appendMiddlewareToGroup('web', AuditStaffActions::class);
         });
 

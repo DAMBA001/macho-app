@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Monitoring;
 
+use App\Models\AuditLog;
 use App\Models\Subscriber;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -48,9 +49,9 @@ class SiteAndGatewayManagementTest extends TestCase
         $this->assertSame('gateway-secret', $device->fresh()->encrypted_password);
 
         $device->forceFill(['ssh_host_key' => 'pinned'])->save();
-        $moved = ['host' => 'other.example.com'] + $input;
+        $moved = ['host' => '8.8.8.8'] + $input;
         $this->patch(route('mikrotik-devices.update', [$site, $device]), $moved)->assertSessionHasErrors('password');
-        $this->assertSame('gateway.example.com', $device->fresh()->host);
+        $this->assertSame('8.8.4.4', $device->fresh()->host);
 
         $this->patch(route('mikrotik-devices.update', [$site, $device]), $moved + ['password' => 'new-secret'])
             ->assertSessionHasNoErrors();
@@ -62,7 +63,7 @@ class SiteAndGatewayManagementTest extends TestCase
         $this->delete(route('mikrotik-devices.destroy', [$site, $device]))->assertRedirect(route('sites.show', $site));
         $this->assertDatabaseCount('mikrotik_devices', 0);
         $this->assertDatabaseCount('scan_results', 0);
-        $this->assertDatabaseHas('audit_logs', ['action' => 'gateway.deleted']);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'router.deleted']);
     }
 
     public function test_other_accounts_and_lower_roles_cannot_change_sites_or_gateways(): void
@@ -89,6 +90,39 @@ class SiteAndGatewayManagementTest extends TestCase
         }
 
         $this->assertDatabaseHas('sites', ['id' => $site->id, 'name' => 'Main Site']);
+    }
+
+    public function test_gateway_edits_enforce_endpoint_rules_and_are_audited(): void
+    {
+        [$user, $account] = $this->owner();
+        [$site, $device] = $this->network($account);
+        $input = $device->only(['name', 'host', 'ssh_port', 'username', 'connection_type']);
+        $url = route('mikrotik-devices.update', [$site, $device]);
+
+        $this->actingAs($user)->get(route('mikrotik-devices.edit', [$site, $device]))->assertSee('Allowed ports:');
+        $this->patch($url, ['host' => '127.0.0.1', 'ssh_port' => 6379, 'password' => 'x'] + $input)
+            ->assertSessionHasErrors(['host', 'ssh_port']);
+        $this->assertDatabaseMissing('audit_logs', ['action' => 'router.updated']);
+
+        $this->patch($url, ['name' => 'Edge', 'password' => 'new-secret'] + $input)->assertSessionHasNoErrors();
+        $entry = AuditLog::query()->where('action', 'router.updated')->sole();
+        $this->assertSame('Main Gateway', $entry->old_values['name']);
+        $this->assertSame('[redacted]', $entry->new_values['encrypted_password']);
+        $this->assertStringNotContainsString('new-secret', AuditLog::query()->get()->toJson());
+    }
+
+    public function test_deleting_sites_and_gateways_needs_password_confirmation(): void
+    {
+        [$user, $account] = $this->owner();
+        [$site, $device] = $this->network($account);
+
+        $this->actingAs($user)->withoutPasswordConfirmation()
+            ->delete(route('mikrotik-devices.destroy', [$site, $device]))
+            ->assertRedirect(route('password.confirm'));
+        $this->delete(route('sites.destroy', $site))->assertRedirect(route('password.confirm'));
+
+        $this->assertDatabaseCount('mikrotik_devices', 1);
+        $this->assertDatabaseCount('sites', 1);
     }
 
     public function test_sites_and_gateways_with_subscribers_are_kept(): void

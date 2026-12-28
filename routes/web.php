@@ -20,6 +20,7 @@ use App\Http\Controllers\SetupController;
 use App\Http\Controllers\TeamController;
 use App\Http\Middleware\EnsureActiveSubscription;
 use App\Http\Middleware\EnsurePlanFeature;
+use App\Http\Middleware\Foundation\RequireMonitoringAccess;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
@@ -53,7 +54,7 @@ Route::get('/health', function () {
     ]);
 })->name('health');
 
-Route::middleware(['auth', 'verified', EnsureActiveSubscription::class])->group(function () {
+Route::middleware(['auth', 'verified', EnsureActiveSubscription::class, RequireMonitoringAccess::class])->group(function () {
     Route::get('/dashboard', [DashboardController::class, 'index'])
         ->name('dashboard');
 

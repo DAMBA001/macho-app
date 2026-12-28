@@ -34,6 +34,7 @@
                             <x-input-label for="host" value="MikroTik IP / Host" />
                             <x-text-input id="host" name="host" type="text" class="mt-1 block w-full"
                                           value="{{ old('host', $device->host) }}" required />
+                            <p class="mt-1 text-xs text-slate-500">Use a public IP address or hostname, or an address on an approved management network.</p>
                             <x-input-error :messages="$errors->get('host')" class="mt-2" />
                         </div>
 
@@ -41,13 +42,14 @@
                             <x-input-label for="ssh_port" value="SSH Port" />
                             <x-text-input id="ssh_port" name="ssh_port" type="number" class="mt-1 block w-full"
                                           value="{{ old('ssh_port', $device->ssh_port) }}" required />
+                            <p class="mt-1 text-xs text-slate-500">Allowed ports: {{ app(\App\Services\Network\RouterEndpointValidator::class)->describePorts() }}</p>
                             <x-input-error :messages="$errors->get('ssh_port')" class="mt-2" />
                         </div>
 
                         <div class="mt-4">
                             <x-input-label for="username" value="MikroTik Username" />
                             <x-text-input id="username" name="username" type="text" class="mt-1 block w-full"
-                                          value="{{ old('username', $device->username) }}" required />
+                                          value="{{ old('username', $device->username) }}" autocomplete="off" required />
                             <x-input-error :messages="$errors->get('username')" class="mt-2" />
                         </div>
 

@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Contracts\AuditLogger;
 use App\Jobs\Network\RunManualScan;
 use App\Models\Event;
 use App\Models\MikrotikDevice;
@@ -88,7 +87,7 @@ class MikrotikDeviceController extends Controller
         ]);
     }
 
-    public function update(Request $request, Site $site, MikrotikDevice $mikrotikDevice, RolePermissionService $permissions, AuditLogger $audit): RedirectResponse
+    public function update(Request $request, Site $site, MikrotikDevice $mikrotikDevice, RolePermissionService $permissions): RedirectResponse
     {
         $permissions->ensureCanManageOperationalData($request->user());
         $this->authorizeSite($request, $site);
@@ -108,8 +107,6 @@ class MikrotikDeviceController extends Controller
             ]);
         }
 
-        $fields = array_keys($validated);
-        $old = $mikrotikDevice->only($fields);
         $mikrotikDevice->fill($validated);
 
         if (filled($password)) {
@@ -122,9 +119,6 @@ class MikrotikDeviceController extends Controller
         }
 
         $mikrotikDevice->save();
-        $audit->record('gateway.updated', $mikrotikDevice, $old, $mikrotikDevice->only($fields), [
-            'login_replaced' => filled($password),
-        ]);
 
         return redirect()
             ->route('sites.show', $site)

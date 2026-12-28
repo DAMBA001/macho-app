@@ -27,7 +27,7 @@ trait BuildsNetwork
             'account_id' => $account->id,
             'site_id' => $site->id,
             'name' => 'Main Gateway',
-            'host' => 'gateway.example.com',
+            'host' => '8.8.4.4',
             'ssh_port' => 22,
             'username' => 'reader',
             'encrypted_password' => 'gateway-secret',

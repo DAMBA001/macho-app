@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Contracts\AuditLogger;
 use App\Models\Site;
 use App\Models\ScanResult;
 use App\Models\FaultAlertDelivery;
@@ -165,7 +164,7 @@ class SiteController extends Controller
         return view('sites.edit', ['site' => $site]);
     }
 
-    public function update(Request $request, Site $site, RolePermissionService $permissions, AuditLogger $audit): RedirectResponse
+    public function update(Request $request, Site $site, RolePermissionService $permissions): RedirectResponse
     {
         $this->authorizeSite($request, $site);
         $permissions->ensureCanManageOperationalData($request->user());
@@ -177,9 +176,7 @@ class SiteController extends Controller
             'status' => ['required', 'string', 'in:active,inactive,suspended'],
         ]);
 
-        $old = $site->only(array_keys($validated));
         $site->update($validated);
-        $audit->record('site.updated', $site, $old, $site->only(array_keys($validated)));
 
         return redirect()
             ->route('sites.show', $site)

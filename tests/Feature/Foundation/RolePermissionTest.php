@@ -67,6 +67,19 @@ class RolePermissionTest extends TestCase
             ->assertOk();
     }
 
+    public function test_limited_roles_still_need_verification_and_a_subscription(): void
+    {
+        [, $account] = $this->monitoringAccount();
+        $user = $this->member($account, Role::Finance->value);
+
+        $user->forceFill(['email_verified_at' => null])->save();
+        $this->actingAs($user)->get(route('dashboard'))->assertRedirect(route('verification.notice'));
+
+        $user->forceFill(['email_verified_at' => now()])->save();
+        $account->update(['status' => 'suspended']);
+        $this->actingAs($user->fresh())->get(route('dashboard'))->assertForbidden()->assertSee('Subscription required');
+    }
+
     public function test_team_screen_offers_every_built_in_role(): void
     {
         [$owner, $account] = $this->monitoringAccount();

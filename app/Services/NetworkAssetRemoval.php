@@ -2,15 +2,12 @@
 
 namespace App\Services;
 
-use App\Contracts\AuditLogger;
 use App\Models\MikrotikDevice;
 use App\Models\Site;
 use Illuminate\Support\Facades\DB;
 
 class NetworkAssetRemoval
 {
-    public function __construct(private readonly AuditLogger $audit) {}
-
     /** Returns a reason the site cannot be deleted, or null after deleting it. */
     public function deleteSite(Site $site): ?string
     {
@@ -31,9 +28,6 @@ class NetworkAssetRemoval
                 return 'Remove the managed router connections on this site before deleting it.';
             }
 
-            $this->audit->record('site.deleted', $site, $site->only(['name', 'location', 'status']), [], [
-                'gateways_deleted' => count($deviceIds),
-            ]);
             $site->delete();
 
             return null;
@@ -58,7 +52,6 @@ class NetworkAssetRemoval
                 return 'Remove the managed router connection before deleting this gateway.';
             }
 
-            $this->audit->record('gateway.deleted', $device, $device->only(['name', 'host', 'ssh_port', 'site_id']));
             $device->delete();
 
             return null;

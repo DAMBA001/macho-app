@@ -7,7 +7,6 @@ use App\Models\Account;
 use App\Models\Plan;
 use App\Models\Subscription;
 use App\Models\User;
-use App\Services\Security\PlatformMail;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -24,7 +23,7 @@ class RegisteredUserController extends Controller
         return view('auth.register');
     }
 
-    public function store(Request $request, PlatformMail $mail): RedirectResponse
+    public function store(Request $request): RedirectResponse
     {
         $request->validate([
             'name' => ['required', 'string', 'max:255'],
@@ -70,8 +69,7 @@ class RegisteredUserController extends Controller
             return $user;
         });
 
-        // A mail outage must not strand a new account; the user can resend the link.
-        $mail->attempt(fn () => event(new Registered($user)));
+        event(new Registered($user));
 
         Auth::login($user);
         $request->session()->regenerate();

@@ -3,6 +3,8 @@
 namespace App\Providers;
 
 use App\Services\Security\PlatformMail;
+use Illuminate\Auth\Events\Registered;
+use Illuminate\Auth\Listeners\SendEmailVerificationNotification;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -12,6 +14,20 @@ use Illuminate\Support\ServiceProvider;
 
 class AccountSecurityServiceProvider extends ServiceProvider
 {
+    public function register(): void
+    {
+        // A mail outage must not stop the other Registered listeners, such as trial setup and audit.
+        $this->app->bind(SendEmailVerificationNotification::class, fn ($app) => new class($app->make(PlatformMail::class)) extends SendEmailVerificationNotification
+        {
+            public function __construct(private readonly PlatformMail $mail) {}
+
+            public function handle(Registered $event)
+            {
+                $this->mail->attempt(fn () => parent::handle($event));
+            }
+        });
+    }
+
     public function boot(): void
     {
         RateLimiter::for('registration', function (Request $request) {

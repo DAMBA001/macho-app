@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Services\Security\PlatformMail;
-use App\Services\Security\SecurityAudit;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -31,7 +30,7 @@ class NewPasswordController extends Controller
      *
      * @throws ValidationException
      */
-    public function store(Request $request, PlatformMail $mail, SecurityAudit $audit): RedirectResponse
+    public function store(Request $request, PlatformMail $mail): RedirectResponse
     {
         $request->validate([
             'token' => ['required'],
@@ -44,7 +43,7 @@ class NewPasswordController extends Controller
         // database. Otherwise we will parse the error and return the response.
         $status = Password::reset(
             $request->only('email', 'password', 'password_confirmation', 'token'),
-            function (User $user) use ($request, $mail, $audit) {
+            function (User $user) use ($request, $mail) {
                 $user->forceFill([
                     'password' => Hash::make($request->password),
                     'remember_token' => Str::random(60),
@@ -52,7 +51,6 @@ class NewPasswordController extends Controller
 
                 event(new PasswordReset($user));
 
-                $audit->record($user, 'auth.password_reset');
                 $mail->notifySecurityChange($user, 'Your password was reset', 'The password on your account was reset.');
             }
         );
