@@ -10,24 +10,22 @@ Days 1 to 6 are integrated on `cursor/billing-shared-schema-e14c`. Day 7 is part
 
 | Day 7 area | Pull request | Branch | Status |
 | --- | --- | --- | --- |
-| End-to-end tests | [#32](https://github.com/DAMBA001/macho-app/pull/32) | `cursor/end-to-end-tests-6795` | Open, CI green |
-| Security fixes | [#34](https://github.com/DAMBA001/macho-app/pull/34) | `cursor/security-hardening-61aa` | Open, CI green |
-| Onboarding checklist and platform admin | [#35](https://github.com/DAMBA001/macho-app/pull/35) | `cursor/onboarding-platform-admin-ab13` | Open, CI green |
-| Staging deployment and handover | [#33](https://github.com/DAMBA001/macho-app/pull/33) | `cursor/staging-handover-5864` | Open, CI green |
+| End-to-end tests | [#32](https://github.com/DAMBA001/macho-app/pull/32) | `cursor/end-to-end-tests-6795` | Merged into `cursor/billing-shared-schema-e14c` |
+| Security fixes | [#34](https://github.com/DAMBA001/macho-app/pull/34) | `cursor/security-hardening-61aa` | Merged into `cursor/billing-shared-schema-e14c` |
+| Onboarding checklist and platform admin | [#35](https://github.com/DAMBA001/macho-app/pull/35) | `cursor/onboarding-platform-admin-ab13` | Merged into `cursor/billing-shared-schema-e14c` |
+| Staging deployment and handover | [#33](https://github.com/DAMBA001/macho-app/pull/33) | `cursor/staging-handover-5864` | Merged into `cursor/billing-shared-schema-e14c` |
 | UI fixes | None yet | | In progress |
 
 ### Remaining steps
 
-1. Merge #32, #33, #34 and #35 into `cursor/billing-shared-schema-e14c` with `git merge --no-ff origin/<branch> -m "Merge pull request #<number> from DAMBA001/<branch>"`.
-2. Finish the UI fixes using the Day 7 area 3 prompt below, unless a UI fixes pull request into `cursor/billing-shared-schema-e14c` already exists. Merge it the same way with `git merge --no-ff`.
-3. Run `php artisan test tests/Feature/EndToEnd tests/Feature/Security tests/Feature/Platform` and fix any failures caused by combining the areas.
-4. Check that suspension audit entries still record the platform admin. #34 makes audit entries ignore a signed-in user from another workspace, and #35 relies on storing that admin's user ID.
-5. Update the "Day 7 integration work" section of `docs/HANDOVER.md` to link `docs/END_TO_END.md`, `docs/SECURITY_REVIEW.md`, `docs/UI_REVIEW.md` and `docs/PLATFORM_ADMIN.md`. Add `php artisan platform:grant-admin {email}` and `SESSION_SECURE_COOKIE=true` to `docs/STAGING.md` and `docs/HANDOVER.md` where they are missing.
-6. Raise the default `DB_QUEUE_RETRY_AFTER` in `config/queue.php` above the 120-second timeout of `CloseStaleSessions`, for example to 180.
-7. Run the full suite with `php artisan test`, preferably on PostgreSQL, plus `python -m unittest discover -s scanner` and `npm run build`.
-8. In a browser, check `/getting-started` and `/platform`, including suspending and restoring a workspace.
-9. Update this README to mark Day 7 integrated, link `docs/STAGING.md` and `docs/HANDOVER.md` from the Deployment section, and remove this checkpoint.
-10. Push `cursor/billing-shared-schema-e14c`, update the description of [#1](https://github.com/DAMBA001/macho-app/pull/1) and wait for CI to pass. Do not touch `master`.
+1. Finish the UI fixes using the Day 7 area 3 prompt below, unless a UI fixes pull request into `cursor/billing-shared-schema-e14c` already exists. Merge it the same way with `git merge --no-ff`.
+2. Rerun `php artisan test tests/Feature/EndToEnd tests/Feature/Security tests/Feature/Platform` after merging the UI fixes. These suites already pass together on the merged #32 to #35.
+3. Update the "Day 7 integration work" section of `docs/HANDOVER.md` to link `docs/END_TO_END.md`, `docs/SECURITY_REVIEW.md`, `docs/UI_REVIEW.md` and `docs/PLATFORM_ADMIN.md`. Add `php artisan platform:grant-admin {email}` and `SESSION_SECURE_COOKIE=true` to `docs/STAGING.md` and `docs/HANDOVER.md` where they are missing.
+4. Raise the default `DB_QUEUE_RETRY_AFTER` in `config/queue.php` above the 120-second timeout of `CloseStaleSessions`, for example to 180.
+5. Run the full suite with `php artisan test`, preferably on PostgreSQL, plus `python -m unittest discover -s scanner` and `npm run build`.
+6. In a browser, check `/getting-started` and `/platform`, including suspending and restoring a workspace.
+7. Update this README to mark Day 7 integrated, link `docs/STAGING.md` and `docs/HANDOVER.md` from the Deployment section, and remove this checkpoint.
+8. Push `cursor/billing-shared-schema-e14c`, update the description of [#1](https://github.com/DAMBA001/macho-app/pull/1) and wait for CI to pass. Do not touch `master`.
 
 ## End goal
 

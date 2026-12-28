@@ -4,7 +4,9 @@ namespace App\Services\Foundation;
 
 use App\Contracts\AuditLogger;
 use App\Enums\AuditSource;
+use App\Models\Account;
 use App\Models\AuditLog;
+use App\Services\Platform\WorkspaceSuspension;
 use App\Tenancy\TenantContext;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
@@ -24,8 +26,12 @@ class DatabaseAuditLogger implements AuditLogger
         $hidden = $subject?->getHidden() ?? [];
         $accountId = $subject?->getAttribute('account_id') ?? $this->tenant->require();
 
-        // A staff member signed in to another workspace did not act for this one.
-        if ($user !== null && (int) $user->getAttribute('account_id') !== (int) $accountId) {
+        // A staff member signed in to another workspace did not act for this one,
+        // unless a platform admin is suspending or restoring it.
+        $platformAction = $subject instanceof Account && $user?->getAttribute('is_platform_admin')
+            && in_array($action, [WorkspaceSuspension::SUSPENDED_ACTION, WorkspaceSuspension::RESTORED_ACTION], true);
+
+        if ($user !== null && ! $platformAction && (int) $user->getAttribute('account_id') !== (int) $accountId) {
             $user = null;
         }
 
