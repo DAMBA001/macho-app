@@ -40,9 +40,10 @@
                                           name="host"
                                           type="text"
                                           class="mt-1 block w-full"
-                                          value="{{ old('host', '192.168.88.1') }}"
-                                          placeholder="192.168.88.1"
+                                          value="{{ old('host') }}"
+                                          placeholder="router.example.com"
                                           required />
+                            <p class="mt-1 text-xs text-gray-500">Use a public IP address or hostname, or an address on an approved management network.</p>
                             <x-input-error :messages="$errors->get('host')" class="mt-2" />
                         </div>
 
@@ -54,6 +55,7 @@
                                           class="mt-1 block w-full"
                                           value="{{ old('ssh_port', 22) }}"
                                           required />
+                            <p class="mt-1 text-xs text-gray-500">Allowed ports: {{ app(\App\Services\Network\RouterEndpointValidator::class)->describePorts() }}</p>
                             <x-input-error :messages="$errors->get('ssh_port')" class="mt-2" />
                         </div>
 
@@ -64,6 +66,7 @@
                                           type="text"
                                           class="mt-1 block w-full"
                                           value="{{ old('username') }}"
+                                          autocomplete="off"
                                           required />
                             <x-input-error :messages="$errors->get('username')" class="mt-2" />
                         </div>
@@ -73,6 +76,7 @@
                             <x-text-input id="password"
                                           name="password"
                                           type="password"
+                                          autocomplete="new-password"
                                           class="mt-1 block w-full" />
                             <x-input-error :messages="$errors->get('password')" class="mt-2" />
                         </div>

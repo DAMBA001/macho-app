@@ -2,14 +2,15 @@
 
 namespace App\Http\Controllers;
 
+use App\Jobs\Network\RunManualScan;
 use App\Models\Event;
 use App\Models\MikrotikDevice;
 use App\Models\Site;
-use App\Services\FreeScanService;
 use App\Services\AlertService;
 use App\Services\MikrotikScannerService;
 use App\Services\MikrotikPullMonitoringService;
 use App\Services\MonitoringService;
+use App\Services\Network\RouterEndpointValidator;
 use App\Services\PlanLimitService;
 use App\Services\RolePermissionService;
 use Illuminate\Http\RedirectResponse;
@@ -38,8 +39,7 @@ class MikrotikDeviceController extends Controller
 
         $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            'host' => ['required', 'string', 'max:255'],
-            'ssh_port' => ['required', 'integer', 'min:1', 'max:65535'],
+            ...app(RouterEndpointValidator::class)->rules(),
             'username' => ['required', 'string', 'max:255'],
             'password' => ['nullable', 'string', 'max:255'],
             'connection_type' => ['required', 'string', 'in:ssh,routeros_api,mini_agent,full_agent'],
@@ -56,7 +56,7 @@ class MikrotikDeviceController extends Controller
             );
 
             return back()
-                ->withInput()
+                ->withInput($request->except('password'))
                 ->with('error', 'You have reached your plan MikroTik limit. Upgrade from Billing to add more gateways.');
         }
 
@@ -160,13 +160,19 @@ class MikrotikDeviceController extends Controller
             ->with('error', $failureMessage);
     }
 
-    public function freeScan(Request $request, Site $site, MikrotikDevice $mikrotikDevice, FreeScanService $freeScanService, AlertService $alerts, RolePermissionService $permissions): RedirectResponse
+    public function freeScan(Request $request, Site $site, MikrotikDevice $mikrotikDevice, RolePermissionService $permissions): RedirectResponse
     {
         $permissions->ensureCanRunOperationalActions($request->user());
         $this->authorizeSite($request, $site);
         $this->authorizeDevice($site, $mikrotikDevice);
 
-        $result = $freeScanService->runFieldTrial($request, $mikrotikDevice);
+        $result = RunManualScan::fromRequest($mikrotikDevice, $request)->enqueue() ?? [];
+
+        if (! RunManualScan::runsInline()) {
+            return redirect()
+                ->route('sites.show', $site)
+                ->with('success', "Scan for {$mikrotikDevice->name} queued. Refresh this page shortly to see the result.");
+        }
 
         if ($result['success'] ?? false) {
             return redirect()
@@ -174,27 +180,9 @@ class MikrotikDeviceController extends Controller
                 ->with('success', $result['message']);
         }
 
-        if (! ($result['alert_created'] ?? false)) {
-            $failureMessage = $this->scanFailureMessage($mikrotikDevice, $result);
-
-            $alerts->createAlert(
-                $request->user()->account_id,
-                $site->id,
-                'ap_scan_failed',
-                'warning',
-                'AP scan failed',
-                $failureMessage,
-                $mikrotikDevice->id,
-                'MikrotikDevice',
-                $mikrotikDevice->id
-            );
-        } else {
-            $failureMessage = $this->scanFailureMessage($mikrotikDevice, $result);
-        }
-
         return redirect()
             ->route('sites.show', $site)
-            ->with('error', $failureMessage);
+            ->with('error', RunManualScan::failureMessage($mikrotikDevice, $result));
     }
 
     public function updateMonitoring(
@@ -344,27 +332,6 @@ class MikrotikDeviceController extends Controller
         );
     }
 
-    private function scanFailureMessage(MikrotikDevice $device, array $result): string
-    {
-        $message = $result['safe_message'] ?? $result['message'] ?? 'Free scan failed.';
-        $details = array_filter([
-            $result['error_code'] ?? null,
-            $result['stage'] ?? null,
-            isset($result['process_exit_code']) ? 'exit=' . $result['process_exit_code'] : null,
-            isset($result['stdout_length']) ? 'stdout=' . $result['stdout_length'] : null,
-            isset($result['stderr_length']) ? 'stderr=' . $result['stderr_length'] : null,
-            filled($result['safe_stderr_excerpt'] ?? null) ? 'stderr_excerpt=' . $result['safe_stderr_excerpt'] : null,
-        ]);
-
-        if ($details !== []) {
-            return "Scan for APs failed for {$device->name} (gateway ID {$device->id}): {$message} ["
-                . implode(' / ', $details)
-                . ']';
-        }
-
-        return $message;
-    }
-
     private function connectionFailureMessage(MikrotikDevice $device, array $result): string
     {
         $message = $this->isAppScannerProcessFailure($result)
@@ -377,7 +344,6 @@ class MikrotikDeviceController extends Controller
             isset($result['process_exit_code']) ? 'exit=' . $result['process_exit_code'] : null,
             isset($result['stdout_length']) ? 'stdout=' . $result['stdout_length'] : null,
             isset($result['stderr_length']) ? 'stderr=' . $result['stderr_length'] : null,
-            filled($result['safe_stderr_excerpt'] ?? null) ? 'stderr_excerpt=' . $result['safe_stderr_excerpt'] : null,
         ]);
 
         if ($details === []) {
@@ -394,6 +360,7 @@ class MikrotikDeviceController extends Controller
         return in_array($result['error_code'] ?? null, [
             'cannot_reach_host',
             'ssh_auth_failed',
+            'ssh_host_key_mismatch',
             'ssh_auth_or_connection_failed',
             'ssh_connection_failed',
             'ssh_timeout',

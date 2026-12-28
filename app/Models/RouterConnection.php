@@ -38,6 +38,7 @@ class RouterConnection extends Model
 
     protected $hidden = [
         'tunnel_private_key',
+        'api_username',
         'api_password',
         'radius_secret',
         'setup_token_hash',

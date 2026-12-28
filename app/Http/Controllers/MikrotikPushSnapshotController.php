@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\MikrotikDevice;
 use App\Services\MikrotikPushSnapshotService;
+use App\Tenancy\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -11,7 +12,18 @@ use Illuminate\Support\Facades\Validator;
 
 class MikrotikPushSnapshotController extends Controller
 {
-    public function store(Request $request, MikrotikDevice $mikrotikDevice, MikrotikPushSnapshotService $snapshots): JsonResponse
+    public function store(Request $request, string $mikrotikDevice, MikrotikPushSnapshotService $snapshots, TenantContext $tenant): JsonResponse
+    {
+        $device = ctype_digit($mikrotikDevice) && strlen($mikrotikDevice) <= 18
+            ? $tenant->acrossAccounts(fn () => MikrotikDevice::query()->find((int) $mikrotikDevice))
+            : null;
+
+        abort_if($device === null, 404);
+
+        return $tenant->runAs((int) $device->account_id, fn () => $this->receive($request, $device, $snapshots));
+    }
+
+    private function receive(Request $request, MikrotikDevice $mikrotikDevice, MikrotikPushSnapshotService $snapshots): JsonResponse
     {
         if (! $mikrotikDevice->push_enabled) {
             return response()->json([
@@ -95,7 +107,9 @@ class MikrotikPushSnapshotController extends Controller
     {
         $token = $request->bearerToken() ?: $request->header('X-Macho-Push-Token');
 
-        return is_string($token) && trim($token) !== '' ? trim($token) : null;
+        $token = is_string($token) ? trim($token) : '';
+
+        return $token !== '' && strlen($token) <= 255 ? $token : null;
     }
 
     private function jsonPayload(Request $request): ?array

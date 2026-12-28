@@ -205,7 +205,7 @@ Example `/etc/supervisor/conf.d/macho-app-worker.conf`:
 ```ini
 [program:macho-app-worker]
 process_name=%(program_name)s_%(process_num)02d
-command=php /var/www/macho-app/artisan queue:work --sleep=3 --tries=3 --timeout=90
+command=php /var/www/macho-app/artisan queue:work --queue=network,default --sleep=3 --tries=3 --timeout=90
 autostart=true
 autorestart=true
 stopasgroup=true

@@ -72,6 +72,7 @@ class ScannerReadinessTest extends TestCase
 
         [, $account] = $this->createAccountWithUser('owner');
         $device = $this->createSiteAndDevice($account);
+        $device->update(['host' => '8.8.4.4']);
 
         $result = app(\App\Services\MikrotikScannerService::class)->testConnection($device);
 
