@@ -69,6 +69,8 @@
                     @endif
                 </div>
             </div>
+
+            <x-ui.pagination :items="$events" />
         </div>
     </div>
 </x-app-layout>

@@ -13,8 +13,8 @@ class FaultController extends Controller
         $faultDetections = FaultDetection::where('account_id', $request->user()->account_id)
             ->with(['site', 'chain', 'firstMissingAp'])
             ->latest()
-            ->limit(50)
-            ->get();
+            ->latest('id')
+            ->paginate(config('monitoring.per_page'));
 
         return view('faults.index', [
             'faultDetections' => $faultDetections,

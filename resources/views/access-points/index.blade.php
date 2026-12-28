@@ -39,18 +39,18 @@
             <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
                 <div class="macho-kpi">
                     <p class="text-sm text-gray-500">Confirmed APs</p>
-                    <p class="text-3xl font-bold text-gray-900">{{ $accessPoints->count() }}</p>
+                    <p class="text-3xl font-bold text-gray-900">{{ $accessPoints->total() }}</p>
                 </div>
 
                 <div class="macho-kpi">
                     <p class="text-sm text-gray-500">Online</p>
-                    <p class="text-3xl font-bold text-green-700">{{ $accessPoints->where('status', 'online')->count() }}</p>
+                    <p class="text-3xl font-bold text-green-700">{{ $onlineCount }}</p>
                 </div>
 
                 <div class="macho-kpi">
                     <p class="text-sm text-gray-500">Missing / Offline</p>
                     <p class="text-3xl font-bold text-red-700">
-                        {{ $accessPoints->whereIn('status', ['missing', 'offline'])->count() }}
+                        {{ $downCount }}
                     </p>
                 </div>
             </div>
@@ -136,6 +136,7 @@
                 </div>
             </div>
 
+            <x-ui.pagination :items="$accessPoints" />
         </div>
     </div>
 </x-app-layout>

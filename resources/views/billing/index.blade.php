@@ -37,6 +37,10 @@
 
     <div class="py-8">
         <div class="max-w-7xl mx-auto sm:px-6 lg:px-8 space-y-6">
+            @if ($summary && ! $summary['has_access'])
+                <x-ui.alert-banner tone="danger">{{ $summary['access_message'] }}</x-ui.alert-banner>
+            @endif
+
             <div class="macho-card-dark macho-purple-wash">
                 <div class="p-6">
                     <div class="flex flex-col md:flex-row md:items-start md:justify-between gap-4">
@@ -52,6 +56,12 @@
                                 <span class="macho-badge border-cyan-300/30 bg-cyan-400/10 text-cyan-100">
                                     Subscription: {{ ucfirst($summary['subscription_status'] ?? 'none') }}
                                 </span>
+                                @if ($summary['expires_at'] ?? null)
+                                    <span class="macho-badge border-amber-300/30 bg-amber-400/10 text-amber-100">
+                                        {{ ! $summary['has_access'] ? 'Ended' : (($summary['subscription_status'] ?? null) === 'trial' ? 'Trial ends' : 'Ends') }}
+                                        {{ $summary['expires_at']->copy()->timezone($account?->timezone ?? 'UTC')->format('j M Y') }}
+                                    </span>
+                                @endif
                                 <span class="macho-badge border-violet-300/30 bg-violet-400/10 text-violet-100">
                                     Payments not connected yet
                                 </span>
@@ -69,10 +79,10 @@
                             <div class="rounded-xl border border-white/10 bg-white/5 p-4">
                                 <div class="flex items-center justify-between gap-3">
                                     <p class="text-sm text-slate-400">{{ $label }}</p>
-                                    <span class="text-xs font-bold text-cyan-200">{{ $summary[$key]['remaining'] ?? '∞' }} left</span>
+                                    <span class="text-xs font-bold text-cyan-200">{{ $summary[$key]['remaining'] ?? 0 }} left</span>
                                 </div>
                                 <p class="mt-2 text-3xl font-black text-white">
-                                    {{ $summary[$key]['used'] ?? 0 }} / {{ $summary[$key]['max'] ?? 'Unlimited' }}
+                                    {{ $summary[$key]['used'] ?? 0 }} / {{ $summary[$key]['max'] ?? 0 }}
                                 </p>
                                 <x-ui.progress-bar class="mt-3" :value="$summary[$key]['percentage'] ?? 0" />
                                 @if ($summary[$key]['warning'] ?? null)

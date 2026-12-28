@@ -28,15 +28,14 @@ class ProductionSmokeTest extends TestCase
                 'ok' => true,
                 'status' => 'ok',
                 'app' => config('app.name'),
-                'environment' => app()->environment(),
             ])
             ->assertJsonStructure([
                 'ok',
                 'status',
                 'app',
-                'environment',
                 'timestamp',
             ])
+            ->assertJsonMissingPath('environment')
             ->assertDontSee('YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWE=', false)
             ->assertDontSee('do-not-render-db-password', false);
     }
@@ -118,7 +117,7 @@ class ProductionSmokeTest extends TestCase
             'push_token_hash' => 'hashed-secret-should-not-render',
         ]);
 
-        $this->actingAs($user)
+        $this->actingAs($user->forceFill(['is_platform_admin' => true]))
             ->get(route('sites.show', $site) . '#push-snapshot-monitoring')
             ->assertOk()
             ->assertSee('docs/VPS_PRODUCTION_DEPLOYMENT_RUNBOOK.md')

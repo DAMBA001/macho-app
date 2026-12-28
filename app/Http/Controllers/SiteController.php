@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Contracts\AuditLogger;
 use App\Models\Site;
 use App\Models\ScanResult;
 use App\Models\FaultAlertDelivery;
@@ -10,6 +11,7 @@ use App\Models\MikrotikDevice;
 use App\Models\NetworkFaultEvent;
 use App\Services\DeploymentReadinessService;
 use App\Services\FaultAlertService;
+use App\Services\NetworkAssetRemoval;
 use App\Services\OnboardingService;
 use App\Services\PlanLimitService;
 use App\Services\PushMonitoringFieldTrialService;
@@ -28,7 +30,8 @@ class SiteController extends Controller
 
         $sites = Site::where('account_id', $account->id)
             ->latest()
-            ->get();
+            ->latest('id')
+            ->paginate(config('monitoring.per_page'));
 
         return view('sites.index', [
             'sites' => $sites,
@@ -99,7 +102,7 @@ class SiteController extends Controller
             ->with('mikrotikDevice')
             ->withCount([
                 'detectedDevices',
-                'faultDetections',
+                'faultDetections' => fn ($query) => $query->where('fault_type', '!=', 'healthy'),
             ])
             ->latest()
             ->limit(5)
@@ -123,6 +126,7 @@ class SiteController extends Controller
             ->whereNull('mikrotik_device_id')
             ->latest()
             ->first();
+        $showDeploymentDetails = (bool) $request->user()->is_platform_admin;
         $routerOsPushScripts = $site->mikrotikDevices
             ->mapWithKeys(function ($device) use ($pushScripts) {
                 $token = session('push_token_device_id') === $device->id ? session('push_token_once') : null;
@@ -130,7 +134,9 @@ class SiteController extends Controller
                 return [$device->id => $pushScripts->bundle($device, $token)];
             });
         $pushReadinessResults = $site->mikrotikDevices
-            ->mapWithKeys(fn ($device) => [$device->id => $pushReadiness->evaluate($device)]);
+            ->mapWithKeys(fn ($device) => [$device->id => $showDeploymentDetails
+                ? $pushReadiness->evaluate($device)
+                : $pushReadiness->forCustomer($pushReadiness->evaluate($device))]);
         $pushFieldTrialSummaries = $site->mikrotikDevices
             ->mapWithKeys(fn ($device) => [$device->id => app(PushMonitoringFieldTrialService::class)->summary($device)]);
 
@@ -141,12 +147,57 @@ class SiteController extends Controller
             'networkFaultEvents' => $networkFaultEvents,
             'faultAlertDeliveries' => $faultAlertDeliveries,
             'faultNotificationRule' => $faultNotificationRule,
-            'deploymentReadiness' => $deploymentReadiness->evaluate(),
+            'showDeploymentDetails' => $showDeploymentDetails,
+            'deploymentReadiness' => $showDeploymentDetails ? $deploymentReadiness->evaluate() : null,
             'routerOsPushScripts' => $routerOsPushScripts,
             'pushReadinessResults' => $pushReadinessResults,
             'pushFieldTrialSummaries' => $pushFieldTrialSummaries,
             'continuousMonitoringAllowed' => $planLimits->canUseContinuousMonitoring($request->user()->account),
+            'alertsAllowed' => $planLimits->canUseAlerts($request->user()->account),
         ]);
+    }
+
+    public function edit(Request $request, Site $site, RolePermissionService $permissions): View
+    {
+        $this->authorizeSite($request, $site);
+        $permissions->ensureCanManageOperationalData($request->user());
+
+        return view('sites.edit', ['site' => $site]);
+    }
+
+    public function update(Request $request, Site $site, RolePermissionService $permissions, AuditLogger $audit): RedirectResponse
+    {
+        $this->authorizeSite($request, $site);
+        $permissions->ensureCanManageOperationalData($request->user());
+
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'location' => ['nullable', 'string', 'max:255'],
+            'description' => ['nullable', 'string', 'max:5000'],
+            'status' => ['required', 'string', 'in:active,inactive,suspended'],
+        ]);
+
+        $old = $site->only(array_keys($validated));
+        $site->update($validated);
+        $audit->record('site.updated', $site, $old, $site->only(array_keys($validated)));
+
+        return redirect()
+            ->route('sites.show', $site)
+            ->with('success', 'Site updated successfully.');
+    }
+
+    public function destroy(Request $request, Site $site, RolePermissionService $permissions, NetworkAssetRemoval $removal): RedirectResponse
+    {
+        $this->authorizeSite($request, $site);
+        $permissions->ensureCanManageOperationalData($request->user());
+
+        if ($reason = $removal->deleteSite($site)) {
+            return redirect()->route('sites.edit', $site)->with('error', $reason);
+        }
+
+        return redirect()
+            ->route('sites.index')
+            ->with('success', 'Site deleted successfully.');
     }
 
     public function updatePushFieldTrial(
@@ -207,6 +258,10 @@ class SiteController extends Controller
     {
         $this->authorizeSite($request, $site);
         $permissions->ensureCanManageOperationalData($request->user());
+
+        if (! app(PlanLimitService::class)->canUseAlerts($request->user()->account)) {
+            return back()->with('error', 'Your current plan does not include alerts. Open Billing to upgrade.');
+        }
 
         $validated = $request->validate([
             'enabled' => ['nullable', 'boolean'],

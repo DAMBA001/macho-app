@@ -81,6 +81,18 @@ class MikrotikPullMonitoringService
             return $this->recordSkipped($device, 'Pull monitoring is disabled for this gateway.', 'disabled');
         }
 
+        if (! app(PlanLimitService::class)->allows($device->account, 'continuous_monitoring')) {
+            $message = 'Skipped because the account plan does not include continuous monitoring.';
+            $device->update([
+                'pull_monitoring_enabled' => false,
+                'pull_monitoring_next_run_at' => null,
+                'pull_monitoring_last_status' => 'disabled',
+                'pull_monitoring_last_error' => $message,
+            ]);
+
+            return ['status' => 'skipped', 'message' => $message];
+        }
+
         if (! $this->hasMinimumConnectionSettings($device)) {
             return $this->recordSkipped($device, 'Skipped because host, port, or username is missing.', 'missing_connection_settings');
         }
@@ -102,7 +114,7 @@ class MikrotikPullMonitoringService
 
         $result = $this->freeScanService->runScheduledPull($request, $device);
         $finishedAt = now();
-        $durationMs = max(0, $startedAt->diffInMilliseconds($finishedAt));
+        $durationMs = max(0, (int) round($startedAt->diffInMilliseconds($finishedAt)));
 
         if (! ($result['success'] ?? false)) {
             $message = $this->safeMessage($result);

@@ -13,6 +13,10 @@ use Illuminate\Support\Str;
 
 class NetworkFaultIntelligenceService
 {
+    private const REACHABILITY_FAULTS = ['gateway_unreachable', 'pull_monitoring_failed', 'pull_monitoring_skipped'];
+
+    private const SIGHTING_FAULTS = ['missing_interface_group', 'missing_infrastructure_device', 'client_churn'];
+
     public function __construct(
         private readonly DeviceObservationService $observations
     ) {
@@ -29,15 +33,6 @@ class NetworkFaultIntelligenceService
             ->values();
 
         $currentInterfaces = $this->currentInterfacesFromScan($scanResult);
-
-        $this->resolveRecoveredEvents(
-            accountId: $scanResult->account_id,
-            siteId: $scanResult->site_id,
-            deviceId: $scanResult->mikrotik_device_id,
-            currentMacs: $currentMacs,
-            currentInterfaces: $currentInterfaces,
-            detectedAt: $scanResult->finished_at ?? now()
-        );
 
         if ($scanResult->gatewayHealth && in_array($scanResult->gatewayHealth->status, ['offline', 'unreachable'], true)) {
             return collect([
@@ -64,6 +59,15 @@ class NetworkFaultIntelligenceService
             ]);
         }
 
+        if ($scanResult->scan_status === 'success') {
+            $this->resolveReachabilityEvents(
+                $scanResult->account_id,
+                $scanResult->site_id,
+                $scanResult->mikrotik_device_id,
+                $scanResult->finished_at ?? now()
+            );
+        }
+
         return $this->analyzeCurrentSightings(
             accountId: $scanResult->account_id,
             siteId: $scanResult->site_id,
@@ -86,13 +90,11 @@ class NetworkFaultIntelligenceService
         $currentMacs = $this->currentMacsFromPayload($payload);
         $currentInterfaces = $this->currentInterfacesFromPayload($payload);
 
-        $this->resolveRecoveredEvents(
-            accountId: $snapshot->account_id,
-            siteId: $snapshot->site_id,
-            deviceId: $snapshot->mikrotik_device_id,
-            currentMacs: $currentMacs,
-            currentInterfaces: $currentInterfaces,
-            detectedAt: $snapshot->captured_at ?? $snapshot->received_at ?? now()
+        $this->resolveReachabilityEvents(
+            $snapshot->account_id,
+            $snapshot->site_id,
+            $snapshot->mikrotik_device_id,
+            $snapshot->captured_at ?? $snapshot->received_at ?? now()
         );
 
         return $this->analyzeCurrentSightings(
@@ -233,11 +235,15 @@ class NetworkFaultIntelligenceService
             ]);
         }
 
+        $this->resolveSupersededEvents($accountId, $siteId, $deviceId, ['insufficient_history'], collect(), $detectedAt);
+
         $missing = $observations
             ->filter(fn (DeviceObservation $observation) => ! $currentMacs->contains($this->observations->normalizeMac((string) $observation->mac_address)))
             ->values();
 
         if ($missing->isEmpty()) {
+            $this->resolveSupersededEvents($accountId, $siteId, $deviceId, self::SIGHTING_FAULTS, collect(), $detectedAt);
+
             return collect();
         }
 
@@ -332,6 +338,8 @@ class NetworkFaultIntelligenceService
             ])));
         }
 
+        $this->resolveSupersededEvents($accountId, $siteId, $deviceId, self::SIGHTING_FAULTS, $events, $detectedAt);
+
         return $events;
     }
 
@@ -368,43 +376,35 @@ class NetworkFaultIntelligenceService
         return $event;
     }
 
-    private function resolveRecoveredEvents(int $accountId, int $siteId, int $deviceId, Collection $currentMacs, Collection $currentInterfaces, mixed $detectedAt): void
+    private function resolveReachabilityEvents(int $accountId, int $siteId, int $deviceId, mixed $detectedAt): void
+    {
+        $this->resolveSupersededEvents($accountId, $siteId, $deviceId, self::REACHABILITY_FAULTS, collect(), $detectedAt);
+    }
+
+    /**
+     * Close open events of these types that the latest evidence no longer shows.
+     */
+    private function resolveSupersededEvents(int $accountId, int $siteId, int $deviceId, array $types, Collection $current, mixed $detectedAt): void
     {
         NetworkFaultEvent::query()
             ->where('account_id', $accountId)
             ->where('site_id', $siteId)
             ->where('mikrotik_device_id', $deviceId)
             ->where('status', 'open')
-            ->whereNotNull('suspected_device_mac')
+            ->whereIn('fault_type', $types)
+            ->whereNotIn('id', $current->pluck('id')->all())
             ->get()
-            ->each(function (NetworkFaultEvent $event) use ($currentMacs, $detectedAt): void {
-                if ($currentMacs->contains($this->observations->normalizeMac((string) $event->suspected_device_mac))) {
-                    $event->update([
-                        'status' => 'resolved',
-                        'resolved_at' => $detectedAt,
-                        'last_detected_at' => $detectedAt,
-                    ]);
-                    app(FaultAlertService::class)->evaluate($event->fresh());
+            ->each(function (NetworkFaultEvent $event) use ($detectedAt): void {
+                if ($event->last_detected_at?->gt($detectedAt)) {
+                    return;
                 }
-            });
 
-        NetworkFaultEvent::query()
-            ->where('account_id', $accountId)
-            ->where('site_id', $siteId)
-            ->where('mikrotik_device_id', $deviceId)
-            ->where('status', 'open')
-            ->where('fault_type', 'missing_interface_group')
-            ->whereNotNull('suspected_interface')
-            ->get()
-            ->each(function (NetworkFaultEvent $event) use ($currentInterfaces, $detectedAt): void {
-                if ($currentInterfaces->contains((string) $event->suspected_interface)) {
-                    $event->update([
-                        'status' => 'resolved',
-                        'resolved_at' => $detectedAt,
-                        'last_detected_at' => $detectedAt,
-                    ]);
-                    app(FaultAlertService::class)->evaluate($event->fresh());
-                }
+                $event->update([
+                    'status' => 'resolved',
+                    'resolved_at' => $detectedAt,
+                    'last_detected_at' => $detectedAt,
+                ]);
+                app(FaultAlertService::class)->evaluate($event->fresh());
             });
     }
 

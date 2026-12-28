@@ -14,6 +14,10 @@
     <div class="py-8">
         <div class="max-w-3xl mx-auto sm:px-6 lg:px-8">
 
+            @if (session('error'))
+                <x-ui.alert-banner tone="danger" class="mb-4">{{ session('error') }}</x-ui.alert-banner>
+            @endif
+
             <div class="macho-alert macho-alert-warning mb-5 font-medium">
                 Use read-only MikroTik credentials. MACHO APP stores the password encrypted and only runs approved read-only scanner commands.
             </div>

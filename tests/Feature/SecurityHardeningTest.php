@@ -265,7 +265,7 @@ class SecurityHardeningTest extends TestCase
             'site_id' => $site->id,
             'mikrotik_device_id' => $device->id,
             'name' => $name,
-            'mac_address' => 'AA:BB:CC:90:00:'.str_pad((string) $account->id, 2, '0', STR_PAD_LEFT),
+            'mac_address' => sprintf('AA:BB:CC:90:%02X:%02X', intdiv($account->id, 256) % 256, $account->id % 256),
             'vendor' => 'TP-Link',
             'location' => 'Pole 1',
             'status' => 'online',

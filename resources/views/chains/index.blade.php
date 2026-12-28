@@ -115,6 +115,7 @@
                 </div>
             </div>
 
+            <x-ui.pagination :items="$chains" />
         </div>
     </div>
 </x-app-layout>

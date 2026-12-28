@@ -13,6 +13,10 @@
     <div class="py-8">
         <div class="max-w-3xl mx-auto sm:px-6 lg:px-8">
 
+            @if (session('error'))
+                <x-ui.alert-banner tone="danger" class="mb-4">{{ session('error') }}</x-ui.alert-banner>
+            @endif
+
             <div class="macho-card">
                 <div class="p-6">
                     <form method="POST" action="{{ route('sites.store') }}">

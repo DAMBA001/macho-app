@@ -5,118 +5,273 @@ namespace App\Services;
 use App\Models\AccessPoint;
 use App\Models\Account;
 use App\Models\MikrotikDevice;
+use App\Models\Plan;
 use App\Models\Site;
+use App\Models\Subscription;
+use App\Tenancy\TenantContext;
+use Carbon\CarbonInterface;
+use Database\Seeders\PlanSeeder;
 
 class PlanLimitService
 {
+    public const FEATURES = [
+        'continuous_monitoring' => 'supports_continuous_monitoring',
+        'alerts' => 'supports_alerts',
+        'reports' => 'supports_reports',
+    ];
+
     public function limitSummary(Account $account): array
     {
-        $subscription = $account->activeSubscription()->with('plan')->first();
-        $plan = $subscription?->plan;
+        $subscription = $this->currentSubscription($account);
+        $state = $this->state($account, $subscription);
+        $plan = $state['allowed'] ? $subscription->plan : null;
 
-        $sitesUsed = Site::where('account_id', $account->id)->count();
-        $mikrotiksUsed = MikrotikDevice::where('account_id', $account->id)->count();
-        $apsUsed = AccessPoint::where('account_id', $account->id)
-            ->where('confirmed', true)
-            ->count();
+        [$sitesUsed, $mikrotiksUsed, $apsUsed] = app(TenantContext::class)->runAs($account, fn () => [
+            Site::where('account_id', $account->id)->count(),
+            MikrotikDevice::where('account_id', $account->id)->count(),
+            AccessPoint::where('account_id', $account->id)->where('confirmed', true)->count(),
+        ]);
+
+        $sites = $this->usage('sites', $sitesUsed, $plan?->max_sites);
+        $mikrotiks = $this->usage('MikroTik gateways', $mikrotiksUsed, $plan?->max_mikrotiks);
+        $aps = $this->usage('confirmed APs', $apsUsed, $plan?->max_aps);
+        $features = array_map(fn (string $flag) => (bool) ($plan?->{$flag} ?? false), self::FEATURES);
 
         return [
             'subscription' => $subscription,
-            'subscription_status' => $subscription?->status ?? 'none',
+            'subscription_status' => $state['status'],
+            'has_access' => $state['allowed'],
+            'access_message' => $state['message'],
+            'expires_at' => $subscription ? $this->expiresAt($subscription) : null,
             'plan' => $plan,
             'plan_name' => $plan?->name ?? 'No Plan',
-            'sites' => [
-                'used' => $sitesUsed,
-                'max' => $plan?->max_sites,
-                'remaining' => $this->remaining($sitesUsed, $plan?->max_sites),
-                'percentage' => $this->percentage($sitesUsed, $plan?->max_sites),
-                'warning' => $this->usageWarning('sites', $sitesUsed, $plan?->max_sites),
-            ],
-            'mikrotiks' => [
-                'used' => $mikrotiksUsed,
-                'max' => $plan?->max_mikrotiks,
-                'remaining' => $this->remaining($mikrotiksUsed, $plan?->max_mikrotiks),
-                'percentage' => $this->percentage($mikrotiksUsed, $plan?->max_mikrotiks),
-                'warning' => $this->usageWarning('MikroTik gateways', $mikrotiksUsed, $plan?->max_mikrotiks),
-            ],
-            'aps' => [
-                'used' => $apsUsed,
-                'max' => $plan?->max_aps,
-                'remaining' => $this->remaining($apsUsed, $plan?->max_aps),
-                'percentage' => $this->percentage($apsUsed, $plan?->max_aps),
-                'warning' => $this->usageWarning('confirmed APs', $apsUsed, $plan?->max_aps),
-            ],
-            'features' => [
-                'continuous_monitoring' => (bool) ($plan?->supports_continuous_monitoring ?? false),
-                'alerts' => (bool) ($plan?->supports_alerts ?? false),
-                'reports' => (bool) ($plan?->supports_reports ?? false),
-            ],
-            'upgrade_recommendation' => $this->upgradeRecommendation($plan?->slug, [
-                'sites' => $this->usageWarning('sites', $sitesUsed, $plan?->max_sites),
-                'mikrotiks' => $this->usageWarning('MikroTik gateways', $mikrotiksUsed, $plan?->max_mikrotiks),
-                'aps' => $this->usageWarning('confirmed APs', $apsUsed, $plan?->max_aps),
-            ], (bool) ($plan?->supports_continuous_monitoring ?? false), (bool) ($plan?->supports_reports ?? false)),
+            'sites' => $sites,
+            'mikrotiks' => $mikrotiks,
+            'aps' => $aps,
+            'features' => $features,
+            'upgrade_recommendation' => $state['allowed']
+                ? $this->upgradeRecommendation($plan?->slug, [
+                    'sites' => $sites['warning'],
+                    'mikrotiks' => $mikrotiks['warning'],
+                    'aps' => $aps['warning'],
+                ], $features['continuous_monitoring'], $features['reports'])
+                : 'Contact sales to activate a plan for this account.',
         ];
+    }
+
+    public function hasAccess(?Account $account): bool
+    {
+        return $this->activePlan($account) !== null;
+    }
+
+    public function accessMessage(Account $account): ?string
+    {
+        return $this->state($account, $this->currentSubscription($account))['message'];
+    }
+
+    public function allows(?Account $account, string $feature): bool
+    {
+        $flag = self::FEATURES[$feature] ?? null;
+
+        return $flag !== null && (bool) ($this->activePlan($account)?->{$flag} ?? false);
+    }
+
+    public function allowsForAccountId(int $accountId, string $feature): bool
+    {
+        return $this->allows(Account::query()->find($accountId), $feature);
     }
 
     public function canCreateSite(Account $account): bool
     {
-        $summary = $this->limitSummary($account);
+        $plan = $this->activePlan($account);
 
-        return $this->isBelowLimit($summary['sites']['used'], $summary['sites']['max']);
+        return $plan !== null && $this->isBelowLimit(
+            $this->count($account, Site::class),
+            (int) $plan->max_sites
+        );
     }
 
     public function canCreateMikrotik(Account $account): bool
     {
-        $summary = $this->limitSummary($account);
+        $plan = $this->activePlan($account);
 
-        return $this->isBelowLimit($summary['mikrotiks']['used'], $summary['mikrotiks']['max']);
+        return $plan !== null && $this->isBelowLimit(
+            $this->count($account, MikrotikDevice::class),
+            (int) $plan->max_mikrotiks
+        );
     }
 
     public function canConfirmAp(Account $account): bool
     {
-        $summary = $this->limitSummary($account);
+        $plan = $this->activePlan($account);
 
-        return $this->isBelowLimit($summary['aps']['used'], $summary['aps']['max']);
+        return $plan !== null && $this->isBelowLimit(
+            $this->count($account, AccessPoint::class, ['confirmed' => true]),
+            (int) $plan->max_aps
+        );
     }
 
     public function canUseContinuousMonitoring(Account $account): bool
     {
-        $summary = $this->limitSummary($account);
-
-        return $summary['features']['continuous_monitoring'];
+        return $this->allows($account, 'continuous_monitoring');
     }
 
-    private function isBelowLimit(int $used, ?int $max): bool
+    public function canUseAlerts(Account $account): bool
     {
-        if ($max === null) {
-            return true;
+        return $this->allows($account, 'alerts');
+    }
+
+    public function canUseReports(Account $account): bool
+    {
+        return $this->allows($account, 'reports');
+    }
+
+    /**
+     * Give a newly registered account its trial when registration did not.
+     */
+    public function ensureTrial(Account $account): void
+    {
+        $existing = $this->currentSubscription($account);
+
+        if ($existing) {
+            if ($existing->status === 'trial' && $existing->ends_at === null) {
+                $existing->update(['ends_at' => $this->expiresAt($existing)]);
+            }
+
+            return;
         }
 
-        return $used < $max;
+        $plan = Plan::query()->where('slug', 'starter')->first();
+
+        if (! $plan) {
+            (new PlanSeeder)->run();
+            $plan = Plan::query()->where('slug', 'starter')->firstOrFail();
+        }
+
+        $endsAt = now()->addDays($this->trialDays());
+
+        Subscription::query()->create([
+            'account_id' => $account->id,
+            'plan_id' => $plan->id,
+            'status' => 'trial',
+            'starts_at' => now(),
+            'renews_at' => $endsAt,
+            'ends_at' => $endsAt,
+        ]);
     }
 
-    private function remaining(int $used, ?int $max): ?int
+    public function expiresAt(Subscription $subscription): ?CarbonInterface
     {
-        if ($max === null) {
+        if ($subscription->status !== 'trial') {
+            return $subscription->ends_at;
+        }
+
+        $ends = collect([$subscription->ends_at, $subscription->renews_at])->filter();
+
+        if ($ends->isNotEmpty()) {
+            return $ends->sortBy(fn (CarbonInterface $date) => $date->getTimestamp())->first();
+        }
+
+        $started = $subscription->starts_at ?? $subscription->created_at ?? now();
+
+        return $started->copy()->addDays($this->trialDays());
+    }
+
+    private function activePlan(?Account $account): ?Plan
+    {
+        if (! $account) {
             return null;
         }
 
-        return max(0, $max - $used);
+        $subscription = $this->currentSubscription($account);
+
+        return $this->state($account, $subscription)['allowed'] ? $subscription->plan : null;
     }
 
-    private function percentage(int $used, ?int $max): int
+    private function currentSubscription(Account $account): ?Subscription
     {
-        if ($max === null || $max <= 0) {
+        return app(TenantContext::class)->runAs($account, fn () => Subscription::query()
+            ->where('account_id', $account->id)
+            ->with('plan')
+            ->latest('id')
+            ->first());
+    }
+
+    /** @return array{allowed: bool, status: string, message: ?string} */
+    private function state(Account $account, ?Subscription $subscription): array
+    {
+        $deny = fn (string $status, string $message) => ['allowed' => false, 'status' => $status, 'message' => $message];
+
+        if (in_array($account->status, ['suspended', 'cancelled'], true)) {
+            return $deny($account->status, "This account is {$account->status}. Contact support to restore access.");
+        }
+
+        if (! $subscription || ! $subscription->plan) {
+            return $deny('none', 'This account has no subscription. Contact sales to activate a plan.');
+        }
+
+        if (! in_array($subscription->status, ['active', 'trial'], true)) {
+            return $deny((string) $subscription->status, 'This subscription is no longer active. Contact sales to renew it.');
+        }
+
+        if ($subscription->starts_at?->isFuture()) {
+            return $deny('pending', 'This subscription has not started yet.');
+        }
+
+        $expiresAt = $this->expiresAt($subscription);
+
+        if ($expiresAt && $expiresAt->lte(now())) {
+            return $subscription->status === 'trial'
+                ? $deny('expired', 'Your trial has ended. Contact sales to activate a plan.')
+                : $deny('expired', 'This subscription has expired. Contact sales to renew it.');
+        }
+
+        return ['allowed' => true, 'status' => $subscription->status, 'message' => null];
+    }
+
+    private function count(Account $account, string $model, array $where = []): int
+    {
+        return app(TenantContext::class)->runAs($account, fn () => $model::query()
+            ->where('account_id', $account->id)
+            ->where($where)
+            ->count());
+    }
+
+    private function trialDays(): int
+    {
+        return max(1, (int) config('monitoring.trial_days', 30));
+    }
+
+    private function usage(string $label, int $used, mixed $max): array
+    {
+        $limit = $max === null ? 0 : (int) $max;
+
+        return [
+            'used' => $used,
+            'max' => $limit,
+            'remaining' => max(0, $limit - $used),
+            'percentage' => $this->percentage($used, $limit),
+            'warning' => $this->usageWarning($label, $used, $limit),
+        ];
+    }
+
+    private function isBelowLimit(int $used, int $max): bool
+    {
+        return $used < $max;
+    }
+
+    private function percentage(int $used, int $max): int
+    {
+        if ($max <= 0) {
             return 0;
         }
 
         return min(100, (int) round(($used / $max) * 100));
     }
 
-    private function usageWarning(string $label, int $used, ?int $max): ?string
+    private function usageWarning(string $label, int $used, int $max): ?string
     {
-        if ($max === null || $max <= 0) {
+        if ($max <= 0) {
             return null;
         }
 

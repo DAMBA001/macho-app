@@ -29,8 +29,15 @@ class AccessPointController extends Controller
             $accessPoints->where('site_id', $site->id);
         }
 
+        $statusCounts = (clone $accessPoints)->reorder()->toBase()
+            ->selectRaw('status, count(*) as total')
+            ->groupBy('status')
+            ->pluck('total', 'status');
+
         return view('access-points.index', [
-            'accessPoints' => $accessPoints->get(),
+            'accessPoints' => $accessPoints->latest('id')->paginate(config('monitoring.per_page'))->withQueryString(),
+            'onlineCount' => (int) $statusCounts->get('online', 0),
+            'downCount' => (int) $statusCounts->get('missing', 0) + (int) $statusCounts->get('offline', 0),
             'site' => $site,
         ]);
     }

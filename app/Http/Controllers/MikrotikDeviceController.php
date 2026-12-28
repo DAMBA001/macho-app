@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Contracts\AuditLogger;
 use App\Models\Event;
 use App\Models\MikrotikDevice;
 use App\Models\Site;
@@ -10,12 +11,14 @@ use App\Services\AlertService;
 use App\Services\MikrotikScannerService;
 use App\Services\MikrotikPullMonitoringService;
 use App\Services\MonitoringService;
+use App\Services\NetworkAssetRemoval;
 use App\Services\PlanLimitService;
 use App\Services\RolePermissionService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class MikrotikDeviceController extends Controller
@@ -36,14 +39,7 @@ class MikrotikDeviceController extends Controller
         $this->authorizeSite($request, $site);
         $account = $request->user()->account;
 
-        $request->validate([
-            'name' => ['required', 'string', 'max:255'],
-            'host' => ['required', 'string', 'max:255'],
-            'ssh_port' => ['required', 'integer', 'min:1', 'max:65535'],
-            'username' => ['required', 'string', 'max:255'],
-            'password' => ['nullable', 'string', 'max:255'],
-            'connection_type' => ['required', 'string', 'in:ssh,routeros_api,mini_agent,full_agent'],
-        ]);
+        $request->validate($this->gatewayRules());
 
         if (! $planLimits->canCreateMikrotik($account)) {
             $alerts->createAlert(
@@ -77,6 +73,76 @@ class MikrotikDeviceController extends Controller
         return redirect()
             ->route('sites.show', $site)
             ->with('success', 'MikroTik device added successfully.');
+    }
+
+    public function edit(Request $request, Site $site, MikrotikDevice $mikrotikDevice, RolePermissionService $permissions): View
+    {
+        $permissions->ensureCanManageOperationalData($request->user());
+        $this->authorizeSite($request, $site);
+        $this->authorizeDevice($site, $mikrotikDevice);
+
+        return view('mikrotik-devices.edit', [
+            'site' => $site,
+            'device' => $mikrotikDevice,
+        ]);
+    }
+
+    public function update(Request $request, Site $site, MikrotikDevice $mikrotikDevice, RolePermissionService $permissions, AuditLogger $audit): RedirectResponse
+    {
+        $permissions->ensureCanManageOperationalData($request->user());
+        $this->authorizeSite($request, $site);
+        $this->authorizeDevice($site, $mikrotikDevice);
+
+        $validated = $request->validate($this->gatewayRules());
+        $password = $validated['password'] ?? null;
+        unset($validated['password']);
+
+        $endpointChanged = $validated['host'] !== $mikrotikDevice->host
+            || (int) $validated['ssh_port'] !== (int) $mikrotikDevice->ssh_port;
+        $hasStoredPassword = filled($mikrotikDevice->getRawOriginal('encrypted_password'));
+
+        if ($endpointChanged && $hasStoredPassword && blank($password)) {
+            throw ValidationException::withMessages([
+                'password' => 'Enter the password again when changing the gateway host or port.',
+            ]);
+        }
+
+        $fields = array_keys($validated);
+        $old = $mikrotikDevice->only($fields);
+        $mikrotikDevice->fill($validated);
+
+        if (filled($password)) {
+            $mikrotikDevice->encrypted_password = $password;
+        }
+
+        if ($endpointChanged) {
+            $mikrotikDevice->ssh_host_key = null;
+            $mikrotikDevice->status = 'pending';
+        }
+
+        $mikrotikDevice->save();
+        $audit->record('gateway.updated', $mikrotikDevice, $old, $mikrotikDevice->only($fields), [
+            'login_replaced' => filled($password),
+        ]);
+
+        return redirect()
+            ->route('sites.show', $site)
+            ->with('success', 'MikroTik device updated successfully.');
+    }
+
+    public function destroy(Request $request, Site $site, MikrotikDevice $mikrotikDevice, RolePermissionService $permissions, NetworkAssetRemoval $removal): RedirectResponse
+    {
+        $permissions->ensureCanManageOperationalData($request->user());
+        $this->authorizeSite($request, $site);
+        $this->authorizeDevice($site, $mikrotikDevice);
+
+        if ($reason = $removal->deleteGateway($mikrotikDevice)) {
+            return redirect()->route('mikrotik-devices.edit', [$site, $mikrotikDevice])->with('error', $reason);
+        }
+
+        return redirect()
+            ->route('sites.show', $site)
+            ->with('success', 'MikroTik device deleted successfully.');
     }
 
     public function test(Request $request, Site $site, MikrotikDevice $mikrotikDevice, MikrotikScannerService $scanner, AlertService $alerts, RolePermissionService $permissions): RedirectResponse
@@ -265,6 +331,10 @@ class MikrotikDeviceController extends Controller
             return back()->with('success', 'Push snapshot monitoring disabled and token revoked.');
         }
 
+        if (! app(PlanLimitService::class)->canUseContinuousMonitoring($request->user()->account)) {
+            return back()->with('error', 'Your current plan does not include push monitoring. Open Billing to upgrade.');
+        }
+
         $token = 'macho_' . Str::random(64);
 
         $mikrotikDevice->update([
@@ -307,6 +377,10 @@ class MikrotikDeviceController extends Controller
             return back()->with('success', 'Scheduled pull monitoring disabled for this MikroTik.');
         }
 
+        if (! app(PlanLimitService::class)->canUseContinuousMonitoring($request->user()->account)) {
+            return back()->with('error', 'Your current plan does not include pull monitoring. Open Billing to upgrade.');
+        }
+
         $interval = (int) ($validated['pull_monitoring_interval_minutes']
             ?? $mikrotikDevice->pull_monitoring_interval_minutes
             ?: 60);
@@ -328,6 +402,18 @@ class MikrotikDeviceController extends Controller
         return back()->with('success', 'Scheduled pull monitoring settings updated.');
     }
 
+    private function gatewayRules(): array
+    {
+        return [
+            'name' => ['required', 'string', 'max:255'],
+            'host' => ['required', 'string', 'max:255'],
+            'ssh_port' => ['required', 'integer', 'min:1', 'max:65535'],
+            'username' => ['required', 'string', 'max:255'],
+            'password' => ['nullable', 'string', 'max:255'],
+            'connection_type' => ['required', 'string', 'in:ssh,routeros_api,mini_agent,full_agent'],
+        ];
+    }
+
     private function authorizeSite(Request $request, Site $site): void
     {
         abort_unless(
@@ -339,7 +425,7 @@ class MikrotikDeviceController extends Controller
     private function authorizeDevice(Site $site, MikrotikDevice $device): void
     {
         abort_unless(
-            $device->site_id === $site->id,
+            $device->site_id === $site->id && $device->account_id === $site->account_id,
             403
         );
     }

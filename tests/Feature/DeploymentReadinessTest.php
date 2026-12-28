@@ -77,7 +77,7 @@ class DeploymentReadinessTest extends TestCase
             'push_token_hash' => 'hashed-secret-should-not-render',
         ]);
 
-        $this->actingAs($user)
+        $this->actingAs($user->forceFill(['is_platform_admin' => true]))
             ->get(route('sites.show', $site) . '#push-snapshot-monitoring')
             ->assertOk()
             ->assertSee('Public HTTPS deployment readiness')

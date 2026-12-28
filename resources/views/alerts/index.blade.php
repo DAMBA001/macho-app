@@ -2,9 +2,8 @@
     @php
         $canRunOperationalActions = app(\App\Services\RolePermissionService::class)
             ->canRunOperationalActions(auth()->user());
-        $criticalUnread = $alerts->where('severity', 'critical')->whereNull('read_at');
-        $warningUnread = $alerts->where('severity', 'warning')->whereNull('read_at');
-        $infoAlerts = $alerts->where('severity', 'info');
+        $criticalUnread = $alertStats['critical_unread'];
+        $warningUnread = $alertStats['warning_unread'];
         $eventTypeLabels = [
             'chain_break' => 'Fault detected / likely chain break',
             'mikrotik_test_failed' => 'Gateway connection test failed',
@@ -62,17 +61,17 @@
 
                 <div class="macho-kpi">
                     <p class="text-sm text-gray-500">Critical</p>
-                    <p class="text-3xl font-bold text-red-700">{{ $alerts->where('severity', 'critical')->count() }}</p>
+                    <p class="text-3xl font-bold text-red-700">{{ $alertStats['critical'] }}</p>
                 </div>
 
                 <div class="macho-kpi">
                     <p class="text-sm text-gray-500">Warnings</p>
-                    <p class="text-3xl font-bold text-yellow-700">{{ $alerts->where('severity', 'warning')->count() }}</p>
+                    <p class="text-3xl font-bold text-yellow-700">{{ $alertStats['warning'] }}</p>
                 </div>
 
                 <div class="macho-kpi">
                     <p class="text-sm text-gray-500">Info / resolved</p>
-                    <p class="text-3xl font-bold text-cyan-700">{{ $infoAlerts->count() + $alerts->whereNotNull('read_at')->count() }}</p>
+                    <p class="text-3xl font-bold text-cyan-700">{{ $alertStats['handled'] }}</p>
                 </div>
             </div>
 
@@ -236,6 +235,8 @@
                     @endif
                 </div>
             </div>
+
+            <x-ui.pagination :items="$alerts" />
         </div>
     </div>
 </x-app-layout>

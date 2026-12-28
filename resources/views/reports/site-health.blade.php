@@ -48,6 +48,8 @@
                     </table>
                 </div>
             </div>
+
+            <x-ui.pagination :items="$sites" />
         </div>
     </div>
 </x-app-layout>

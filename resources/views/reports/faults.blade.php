@@ -55,6 +55,8 @@
                     </table>
                 </div>
             </div>
+
+            <x-ui.pagination :items="$faultDetections" />
         </div>
     </div>
 </x-app-layout>
