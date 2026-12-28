@@ -80,6 +80,12 @@ class Subscriber extends Model
         return $this->belongsTo(Package::class, 'package_id');
     }
 
+    /** The assigned package, including one that has since been archived. */
+    public function assignedPackage(): BelongsTo
+    {
+        return $this->belongsTo(Package::class, 'package_id')->withTrashed();
+    }
+
     public function site(): BelongsTo
     {
         return $this->belongsTo(Site::class, 'site_id');
@@ -148,6 +154,13 @@ class Subscriber extends Model
         }
 
         return $this->grace_until?->greaterThan($this->expires_at) ? $this->grace_until : $this->expires_at;
+    }
+
+    public function isExpired(?CarbonInterface $at = null): bool
+    {
+        $ends = $this->accessEndsAt();
+
+        return $ends !== null && $ends->lessThanOrEqualTo($at ?? now());
     }
 
     public function hasAccess(?CarbonInterface $at = null): bool

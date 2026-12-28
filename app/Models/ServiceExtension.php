@@ -46,6 +46,11 @@ class ServiceExtension extends Model
         return $this->belongsTo(Package::class, 'package_id');
     }
 
+    public function assignedPackage(): BelongsTo
+    {
+        return $this->belongsTo(Package::class, 'package_id')->withTrashed();
+    }
+
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class, 'user_id');

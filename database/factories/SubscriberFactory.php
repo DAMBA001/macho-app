@@ -27,6 +27,14 @@ class SubscriberFactory extends Factory
         ];
     }
 
+    public function hotspot(): static
+    {
+        return $this->state([
+            'type' => SubscriberType::Hotspot,
+            'package_id' => fn (array $attributes) => Package::factory()->hotspot()->create(['account_id' => $attributes['account_id']])->id,
+        ]);
+    }
+
     public function expired(): static
     {
         return $this->state(['expires_at' => now()->subDay()]);
