@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\AccessDenialReason;
 use App\Models\Concerns\AppendOnly;
 use App\Models\Concerns\BelongsToAccount;
 use Illuminate\Database\Eloquent\Model;
@@ -37,5 +38,10 @@ class AccessAttempt extends Model
     public function subscriber(): BelongsTo
     {
         return $this->belongsTo(Subscriber::class, 'subscriber_id');
+    }
+
+    public function denialReason(): ?AccessDenialReason
+    {
+        return $this->reason === null ? null : AccessDenialReason::tryFrom($this->reason);
     }
 }

@@ -1,0 +1,68 @@
+rest macho_rest {
+	tls {
+	}
+
+	connect_timeout = 1.0
+
+	authorize {
+		uri = "${macho.app_url}/api/radius/authorize?tunnel_ip=%{Packet-Src-IP-Address}"
+		method = 'post'
+		body = 'json'
+		auth = 'basic'
+		username = 'freeradius'
+		password = "${macho.bridge_secret}"
+		timeout = 2.5
+		tls = ${..tls}
+	}
+
+	accounting {
+		uri = "${macho.app_url}/api/radius/accounting?tunnel_ip=%{Packet-Src-IP-Address}"
+		method = 'post'
+		body = 'json'
+		auth = 'basic'
+		username = 'freeradius'
+		password = "${macho.bridge_secret}"
+		timeout = 2.5
+		tls = ${..tls}
+	}
+
+	pool {
+		start = 0
+		min = 0
+		max = ${thread[pool].max_servers}
+		spare = ${thread[pool].max_spare_servers}
+		uses = 0
+		retry_delay = 5
+		lifetime = 0
+		idle_timeout = 30
+	}
+}
+
+rest macho_clients {
+	tls {
+	}
+
+	connect_timeout = 1.0
+
+	authorize {
+		uri = "${macho.app_url}/api/radius/client?tunnel_ip=%{Packet-Src-IP-Address}"
+		method = 'post'
+		body = 'none'
+		auth = 'basic'
+		username = 'freeradius'
+		password = "${macho.bridge_secret}"
+		timeout = 2.5
+		tls = ${..tls}
+	}
+
+	pool {
+		start = 0
+		min = 0
+		max = 4
+		spare = 1
+		uses = 0
+		retry_delay = 5
+		lifetime = 0
+		idle_timeout = 30
+	}
+}
