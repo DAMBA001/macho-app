@@ -3,6 +3,7 @@
 namespace Database\Factories;
 
 use App\Enums\DurationUnit;
+use App\Enums\PackageStatus;
 use App\Enums\PackageType;
 use App\Models\Account;
 use App\Models\Package;
@@ -35,5 +36,26 @@ class PackageFactory extends Factory
             'duration_value' => 1,
             'duration_unit' => DurationUnit::Day,
         ]);
+    }
+
+    public function dataBundle(): static
+    {
+        return $this->state([
+            'type' => PackageType::DataBundle,
+            'price_minor' => 5000,
+            'duration_value' => 7,
+            'duration_unit' => DurationUnit::Day,
+            'data_cap_bytes' => 2_000_000_000,
+        ]);
+    }
+
+    public function hidden(): static
+    {
+        return $this->state(['status' => PackageStatus::Hidden]);
+    }
+
+    public function off(): static
+    {
+        return $this->state(['status' => PackageStatus::Off]);
     }
 }
