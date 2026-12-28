@@ -2,6 +2,12 @@
     $typeLabel = fn ($type) => match ($type) { \App\Enums\SubscriberType::Pppoe => 'PPPoE', \App\Enums\SubscriberType::Binding => 'IP/MAC binding', default => ucfirst($type->value) };
     $select = 'mt-1 block w-full text-sm';
     $filtered = collect($filters)->filter(fn ($value) => filled($value))->isNotEmpty();
+    $canMessage = auth()->user()->can('messages.send') && \Illuminate\Support\Facades\Route::has('messages.compose');
+    $canCompensate = auth()->user()->can('subscribers.change_expiry');
+    $selectable = $canMessage || $canCompensate;
+    $pageIds = $subscribers->getCollection()->map(fn ($subscriber) => (string) $subscriber->id)->values()->all();
+    $previous = $errors->any() && is_array(old('subscriber_ids')) ? array_map('strval', array_filter(old('subscriber_ids'), 'is_scalar')) : [];
+    $chosen = array_values(array_intersect($pageIds, $previous));
 @endphp
 
 <x-app-layout>
@@ -31,6 +37,10 @@
         <div class="max-w-7xl mx-auto sm:px-6 lg:px-8 space-y-6">
             @if (session('success'))
                 <x-ui.alert-banner>{{ session('success') }}</x-ui.alert-banner>
+            @endif
+
+            @if (session('error'))
+                <x-ui.alert-banner tone="danger">{{ session('error') }}</x-ui.alert-banner>
             @endif
 
             @if ($errors->any())
@@ -98,10 +108,35 @@
                         <x-ui.empty-state label="Subscribers" title="No subscribers yet" message="Subscribers added by your team will appear here." />
                     @endif
                 @else
-                    <div class="macho-table">
-                        <table class="w-full" style="min-width: 52rem">
+                    @if ($selectable)
+                        <form method="POST" action="{{ $canMessage ? route('subscribers.bulk.message') : route('subscribers.bulk.compensation.start') }}"
+                              x-data="{ ids: @js($pageIds), chosen: @js($chosen) }">
+                            @csrf
+                            <div class="mb-4 flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3">
+                                <label class="flex items-center gap-2 text-sm font-bold text-slate-700">
+                                    <input type="checkbox" class="rounded border-slate-300" x-bind:checked="chosen.length === ids.length"
+                                           x-effect="$el.indeterminate = chosen.length > 0 && chosen.length < ids.length"
+                                           @change="chosen = $event.target.checked ? [...ids] : []">
+                                    Select all on this page
+                                </label>
+                                <span class="text-sm text-slate-500" aria-live="polite" x-text="chosen.length + ' selected'">{{ count($chosen) }} selected</span>
+                                <div class="flex w-full flex-wrap gap-2 sm:ml-auto sm:w-auto">
+                                    @if ($canMessage)
+                                        <button type="submit" formaction="{{ route('subscribers.bulk.message') }}" class="macho-secondary-action disabled:cursor-not-allowed disabled:opacity-50" x-bind:disabled="chosen.length === 0">Send message</button>
+                                    @endif
+                                    @if ($canCompensate)
+                                        <button type="submit" formaction="{{ route('subscribers.bulk.compensation.start') }}" class="macho-secondary-action disabled:cursor-not-allowed disabled:opacity-50" x-bind:disabled="chosen.length === 0">Compensate</button>
+                                    @endif
+                                </div>
+                            </div>
+                    @endif
+                    <div class="macho-table macho-table-stacked">
+                        <table class="w-full">
                             <thead>
                                 <tr>
+                                    @if ($selectable)
+                                        <th class="w-10"><span class="sr-only">Select</span></th>
+                                    @endif
                                     <th>Subscriber</th>
                                     <th>Account</th>
                                     <th>Type</th>
@@ -114,21 +149,31 @@
                             <tbody>
                                 @foreach ($subscribers as $subscriber)
                                     <tr>
-                                        <td class="min-w-48">
+                                        @if ($selectable)
+                                            <td data-label="Select">
+                                                <input type="checkbox" name="subscriber_ids[]" value="{{ $subscriber->id }}" x-model="chosen"
+                                                       @checked(in_array((string) $subscriber->id, $chosen, true))
+                                                       class="rounded border-slate-300" aria-label="Select {{ $subscriber->name }}">
+                                            </td>
+                                        @endif
+                                        <td data-label="Subscriber" class="min-w-48">
                                             <a href="{{ route('subscribers.show', $subscriber) }}" class="macho-inline-link">{{ $subscriber->name }}</a>
                                             <div class="text-xs text-slate-500">{{ $subscriber->username }}@if ($subscriber->phone) · <span class="whitespace-nowrap">{{ $subscriber->phone }}</span>@endif</div>
                                         </td>
-                                        <td class="whitespace-nowrap"><span class="font-mono text-xs">{{ $subscriber->account_number }}</span></td>
-                                        <td class="whitespace-nowrap">{{ $typeLabel($subscriber->type) }}</td>
-                                        <td>{{ $subscriber->package ? $subscriber->package->name.($subscriber->package->trashed() ? ' (archived)' : '') : '—' }}</td>
-                                        <td>{{ $subscriber->router?->name ?? '—' }}</td>
-                                        <td class="whitespace-nowrap">@include('subscribers.partials.status')</td>
-                                        <td class="whitespace-nowrap">{{ $subscriber->expires_at?->setTimezone($timezone)->format('j M Y, H:i') ?? 'No expiry' }}</td>
+                                        <td data-label="Account" class="whitespace-nowrap"><span class="font-mono text-xs">{{ $subscriber->account_number }}</span></td>
+                                        <td data-label="Type" class="whitespace-nowrap">{{ $typeLabel($subscriber->type) }}</td>
+                                        <td data-label="Package">{{ $subscriber->package ? $subscriber->package->name.($subscriber->package->trashed() ? ' (archived)' : '') : '—' }}</td>
+                                        <td data-label="Router">{{ $subscriber->router?->name ?? '—' }}</td>
+                                        <td data-label="Status" class="whitespace-nowrap">@include('subscribers.partials.status')</td>
+                                        <td data-label="Expires" class="whitespace-nowrap">{{ $subscriber->expires_at?->setTimezone($timezone)->format('j M Y, H:i') ?? 'No expiry' }}</td>
                                     </tr>
                                 @endforeach
                             </tbody>
                         </table>
                     </div>
+                    @if ($selectable)
+                        </form>
+                    @endif
                     <x-ui.pagination :items="$subscribers" />
                 @endif
             </x-ui.table-shell>

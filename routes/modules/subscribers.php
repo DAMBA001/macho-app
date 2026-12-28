@@ -1,8 +1,10 @@
 <?php
 
 use App\Http\Controllers\Subscribers\SubscriberBillingController;
+use App\Http\Controllers\Subscribers\SubscriberBulkController;
 use App\Http\Controllers\Subscribers\SubscriberController;
 use App\Http\Controllers\Subscribers\SubscriberLifecycleController;
+use App\Http\Controllers\Subscribers\SubscriberNoteController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -47,4 +49,24 @@ Route::prefix('subscribers/{subscriber}')->name('subscribers.')->where(['subscri
     Route::get('/statement', 'statement')
         ->middleware(['can:subscribers.view', 'can:payments.view'])
         ->name('statement');
+});
+
+Route::post('subscribers/{subscriber}/notes', [SubscriberNoteController::class, 'store'])
+    ->where(['subscriber' => '[0-9]{1,18}'])
+    ->middleware(['can:subscribers.view', 'can:subscribers.update'])
+    ->name('subscribers.notes.store');
+
+Route::prefix('subscribers/bulk')->name('subscribers.bulk.')->middleware('can:subscribers.view')->controller(SubscriberBulkController::class)->group(function () {
+    Route::post('/message', 'message')->middleware('can:messages.send')->name('message');
+
+    Route::prefix('compensation')->name('compensation.')->middleware('can:subscribers.change_expiry')->group(function () {
+        Route::post('/', 'start')->name('start');
+
+        Route::prefix('{run}')->whereUuid('run')->group(function () {
+            Route::get('/', 'edit')->name('edit');
+            Route::post('/', 'preview')->name('preview');
+            Route::get('/review', 'review')->name('review');
+            Route::post('/review', 'apply')->middleware('reconfirm')->name('apply');
+        });
+    });
 });

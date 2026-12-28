@@ -16,6 +16,23 @@ return [
 
     'max_compensation_minutes' => 60 * 24 * 366,
 
+    'profile' => [
+        // Rows shown on each page of a subscriber profile tab.
+        'per_page' => (int) env('SUBSCRIBER_PROFILE_PER_PAGE', 10),
+        'note_max_length' => (int) env('SUBSCRIBER_NOTE_MAX_LENGTH', 2000),
+    ],
+
+    'bulk' => [
+        // Most subscribers one bulk compensation run may include.
+        'max_subscribers' => (int) env('SUBSCRIBER_BULK_MAX', 100),
+        // How long a bulk compensation preview stays valid.
+        'preview_minutes' => (int) env('SUBSCRIBER_BULK_PREVIEW_MINUTES', 30),
+    ],
+
+    'audit' => [
+        'per_page' => (int) env('AUDIT_LOG_PER_PAGE', 25),
+    ],
+
     'statement' => [
         // Days shown by default when choosing a statement period.
         'default_days' => (int) env('SUBSCRIBER_STATEMENT_DAYS', 90),

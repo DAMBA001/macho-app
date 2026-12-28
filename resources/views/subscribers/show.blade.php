@@ -90,6 +90,10 @@
                         @endif
                     </x-ui.card>
 
+                    @if ($profile['active'] !== null)
+                        @include('subscribers.partials.profile')
+                    @endif
+
                     @if ($binding !== null)
                         @include('subscribers.partials.binding')
                     @endif
