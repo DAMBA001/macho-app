@@ -35,6 +35,16 @@ class SubscriberFactory extends Factory
         ]);
     }
 
+    public function binding(): static
+    {
+        return $this->state([
+            'type' => SubscriberType::Binding,
+            'package_id' => fn (array $attributes) => Package::factory()->hotspot()->create(['account_id' => $attributes['account_id']])->id,
+            'access_password' => null,
+            'mac_address' => strtoupper(fake()->unique()->macAddress()),
+        ]);
+    }
+
     public function expired(): static
     {
         return $this->state(['expires_at' => now()->subDay()]);

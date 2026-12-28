@@ -14,6 +14,7 @@ use App\Events\SubscriberRenewed;
 use App\Models\Account;
 use App\Models\MikrotikDevice;
 use App\Models\Package;
+use App\Models\Payment;
 use App\Models\ServiceExtension;
 use App\Models\Subscriber;
 use App\Tenancy\TenantContext;
@@ -56,6 +57,7 @@ class SubscriberManager implements SubscriberService
         private readonly SequenceGenerator $sequences,
         private readonly PhoneNumber $phones,
         private readonly SubscriberPackages $packages,
+        private readonly BindingManager $bindings,
     ) {}
 
     /**
@@ -71,6 +73,7 @@ class SubscriberManager implements SubscriberService
             $number = $this->nextAccountNumber($account);
             $data['username'] = $data['username'] ?? $this->generateUsername($account, $number);
             $this->assertUsernameFree($account, $data['username']);
+            $this->assertAddressesFree($account, $data, null);
 
             $subscriber = new Subscriber($data);
             $subscriber->account_id = $account->id;
@@ -90,6 +93,7 @@ class SubscriberManager implements SubscriberService
             $this->audit->record('subscriber.created', $subscriber, [], $this->snapshot($subscriber, array_keys($data + ['account_number' => null, 'expires_at' => null])));
 
             SubscriberCreated::dispatch($subscriber);
+            $this->syncBinding($subscriber);
 
             return $subscriber;
         }));
@@ -104,7 +108,15 @@ class SubscriberManager implements SubscriberService
                 $this->assertUsernameFree($account, $data['username'], $locked);
             }
 
+            $this->assertAddressesFree($account, $data, $locked);
+            $wasBinding = $locked->type === SubscriberType::Binding;
+
             $locked->fill($data);
+
+            if ($wasBinding && $locked->type !== SubscriberType::Binding && $locked->access_password === null) {
+                $locked->access_password = $this->generatePassword();
+            }
+
             $changed = array_keys($locked->getDirty());
 
             if ($changed === []) {
@@ -118,6 +130,7 @@ class SubscriberManager implements SubscriberService
 
             if (array_intersect($changed, self::ACCESS_FIELDS) !== []) {
                 SubscriberAccessChanged::dispatch($locked);
+                $this->syncBinding($locked, $wasBinding);
             }
 
             return $locked;
@@ -146,12 +159,13 @@ class SubscriberManager implements SubscriberService
             }
 
             $previous = $locked->expires_at;
-            $start = $this->extensionStart($locked)->setTimezone($this->timezone($account));
+            $now = $this->now();
+            $start = $this->extensionStart($locked, $now)->setTimezone($this->timezone($account));
             $next = $this->utc($package->expiryFrom($start));
 
             try {
                 $extension = DB::transaction(fn () => $this->recordExtension(
-                    $locked, $reason, $previous, $next, null, $package->getKey(), $source,
+                    $locked, $reason, $previous, $next, null, $package->getKey(), $source, $now,
                 ));
             } catch (UniqueConstraintViolationException $e) {
                 if ($source !== null && ($existing = $this->existingExtension($source, $reason, $locked))) {
@@ -161,16 +175,87 @@ class SubscriberManager implements SubscriberService
                 throw $e;
             }
 
-            $old = $this->snapshot($locked, ['expires_at', 'package_id']);
-            $locked->forceFill(['expires_at' => $next, 'package_id' => $package->getKey()])->save();
+            $fields = ['expires_at', 'package_id', 'data_used_bytes', 'usage_period_started_at'];
+            $old = $this->snapshot($locked, $fields);
+            $locked->forceFill([
+                'expires_at' => $next,
+                'package_id' => $package->getKey(),
+                'data_used_bytes' => 0,
+                'usage_period_started_at' => $now,
+            ])->save();
 
-            $this->audit->record('subscriber.renewed', $locked, $old, $this->snapshot($locked, ['expires_at', 'package_id']), [
+            $this->audit->record('subscriber.renewed', $locked, $old, $this->snapshot($locked, $fields), [
                 'service_extension_id' => $extension->id,
                 'reason' => $reason->value,
             ]);
 
             SubscriberRenewed::dispatch($locked, $extension);
             SubscriberAccessChanged::dispatch($locked);
+            $this->syncBinding($locked);
+
+            return $extension;
+        });
+    }
+
+    /**
+     * Take back the time a payment added. Returns the reversal extension,
+     * or null when the payment never renewed a subscriber.
+     */
+    public function reversePayment(Payment $payment): ?ServiceExtension
+    {
+        $account = $this->account();
+        $this->assertOwned($payment, $account);
+
+        $original = ServiceExtension::query()
+            ->where('account_id', $account->id)
+            ->where('source_type', $payment->getMorphClass())
+            ->where('source_id', $payment->getKey())
+            ->where('reason', '!=', ServiceExtensionReason::Reversal->value)
+            ->orderBy('id')
+            ->first();
+
+        if ($original === null || $original->new_expires_at === null) {
+            return null;
+        }
+
+        return DB::transaction(function () use ($account, $payment, $original) {
+            $locked = Subscriber::withTrashed()
+                ->where('account_id', $account->id)
+                ->whereKey($original->subscriber_id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($existing = $this->existingExtension($payment, ServiceExtensionReason::Reversal, $locked)) {
+                return $existing;
+            }
+
+            $renewedAt = $this->utc($original->created_at)->startOfSecond();
+            $before = $original->previous_expires_at;
+            $start = $before !== null && $before->greaterThan($renewedAt) ? $this->utc($before) : $renewedAt;
+            $seconds = max(0, (int) $start->diffInSeconds($this->utc($original->new_expires_at), false));
+
+            $previous = $locked->expires_at;
+            $next = $previous === null ? null : $this->utc($previous)->subSeconds($seconds);
+            $note = Str::limit('Payment '.($payment->receipt_number ?: $payment->reference).' reversed', 255, '');
+
+            $extension = $this->recordExtension(
+                $locked, ServiceExtensionReason::Reversal, $previous, $next, $note, $original->package_id, $payment,
+            );
+
+            $old = $this->snapshot($locked, ['expires_at']);
+            $locked->forceFill(['expires_at' => $next])->save();
+
+            $this->audit->record('subscriber.payment_reversed', $locked, $old, $this->snapshot($locked, ['expires_at']), [
+                'service_extension_id' => $extension->id,
+                'reversed_extension_id' => $original->id,
+                'payment_id' => $payment->id,
+                'seconds' => $seconds,
+            ]);
+
+            if (! $locked->trashed()) {
+                SubscriberAccessChanged::dispatch($locked);
+                $this->syncBinding($locked);
+            }
 
             return $extension;
         });
@@ -281,6 +366,7 @@ class SubscriberManager implements SubscriberService
             $this->audit->record('subscriber.deleted', $locked, $old);
 
             SubscriberAccessChanged::dispatch($locked);
+            $this->syncBinding($locked);
         });
     }
 
@@ -320,6 +406,7 @@ class SubscriberManager implements SubscriberService
         $this->audit->record($action, $subscriber, $old, $this->snapshot($subscriber, $fields));
 
         SubscriberAccessChanged::dispatch($subscriber);
+        $this->syncBinding($subscriber);
     }
 
     /** Give back the time spent paused while service was still running. */
@@ -351,6 +438,7 @@ class SubscriberManager implements SubscriberService
         ]);
 
         SubscriberAccessChanged::dispatch($subscriber);
+        $this->syncBinding($subscriber);
 
         return $extension;
     }
@@ -363,8 +451,9 @@ class SubscriberManager implements SubscriberService
         ?string $note = null,
         ?int $packageId = null,
         ?Model $source = null,
+        ?CarbonInterface $at = null,
     ): ServiceExtension {
-        return ServiceExtension::query()->create([
+        $extension = new ServiceExtension([
             'account_id' => $subscriber->account_id,
             'subscriber_id' => $subscriber->id,
             'package_id' => $packageId ?? $subscriber->package_id,
@@ -376,6 +465,14 @@ class SubscriberManager implements SubscriberService
             'new_expires_at' => $next === null ? null : $this->utc($next),
             'note' => $note,
         ]);
+
+        if ($at !== null) {
+            $extension->created_at = $this->utc($at);
+        }
+
+        $extension->save();
+
+        return $extension;
     }
 
     private function existingExtension(Model $source, ServiceExtensionReason $reason, Subscriber $subscriber): ?ServiceExtension
@@ -407,9 +504,9 @@ class SubscriberManager implements SubscriberService
         }
     }
 
-    private function extensionStart(Subscriber $subscriber): CarbonImmutable
+    private function extensionStart(Subscriber $subscriber, ?CarbonImmutable $now = null): CarbonImmutable
     {
-        $now = $this->now();
+        $now ??= $this->now();
         $expires = $subscriber->expires_at;
 
         return $expires !== null && $expires->greaterThan($now) ? $this->utc($expires) : $now;
@@ -494,6 +591,7 @@ class SubscriberManager implements SubscriberService
         }
 
         $this->checkAssignment($data, $account, $current);
+        $this->checkAddresses($data, $current);
 
         return $data;
     }
@@ -540,6 +638,95 @@ class SubscriberManager implements SubscriberService
 
         if ($message !== null) {
             throw ValidationException::withMessages(['package_id' => $message]);
+        }
+    }
+
+    private function checkAddresses(array &$data, ?Subscriber $current): void
+    {
+        $value = fn (string $field) => array_key_exists($field, $data) ? $data[$field] : $current?->getAttribute($field);
+        $type = $value('type');
+        $type = $type instanceof SubscriberType ? $type : SubscriberType::from($type);
+        $ip = $value('static_ip');
+
+        if ($ip !== null && $ip !== $current?->static_ip) {
+            $valid = filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) !== false
+                && ! in_array($ip, ['0.0.0.0', '255.255.255.255'], true);
+
+            if (! $valid) {
+                throw ValidationException::withMessages(['static_ip' => 'Enter a valid IPv4 address.']);
+            }
+        }
+
+        if ($type !== SubscriberType::Binding) {
+            return;
+        }
+
+        $routerId = $value('mikrotik_device_id');
+        $mac = $value('mac_address');
+
+        $changed = $current === null
+            || $current->type !== SubscriberType::Binding
+            || (int) $routerId !== (int) $current->mikrotik_device_id
+            || $mac !== $current->mac_address
+            || $ip !== $current->static_ip;
+
+        if (! $changed) {
+            return;
+        }
+
+        if ($routerId === null) {
+            throw ValidationException::withMessages(['mikrotik_device_id' => 'Choose the router for this binding.']);
+        }
+
+        if (! $this->bindings->isManaged($this->bindings->connection((int) $routerId))) {
+            throw ValidationException::withMessages(['mikrotik_device_id' => 'Bindings need a router with a managed connection.']);
+        }
+
+        if ($mac === null && $ip === null) {
+            throw ValidationException::withMessages(['mac_address' => 'Enter a MAC address, an IP address, or both.']);
+        }
+    }
+
+    /** Static IPs and binding MACs are unique among live subscribers on one router. */
+    private function assertAddressesFree(Account $account, array $data, ?Subscriber $current): void
+    {
+        $value = fn (string $field) => array_key_exists($field, $data) ? $data[$field] : $current?->getAttribute($field);
+        $type = $value('type');
+        $type = $type instanceof SubscriberType ? $type : SubscriberType::from($type);
+        $routerId = $value('mikrotik_device_id');
+        $ip = $value('static_ip');
+        $mac = $type === SubscriberType::Binding ? $value('mac_address') : null;
+
+        $moved = $current === null || (int) $routerId !== (int) $current->mikrotik_device_id;
+        $checkIp = $ip !== null && ($moved || $ip !== $current->static_ip);
+        $checkMac = $mac !== null && ($moved || $mac !== $current->mac_address || $current->type !== SubscriberType::Binding);
+
+        if (! $checkIp && ! $checkMac) {
+            return;
+        }
+
+        if (DB::getDriverName() === 'pgsql') {
+            DB::select('SELECT pg_advisory_xact_lock(hashtext(?))', ['subscriber-addresses:'.$account->id]);
+        }
+
+        $others = fn () => Subscriber::query()
+            ->where('account_id', $account->id)
+            ->when($routerId === null, fn ($query) => $query->whereNull('mikrotik_device_id'), fn ($query) => $query->where('mikrotik_device_id', $routerId))
+            ->when($current, fn ($query) => $query->whereKeyNot($current->getKey()));
+
+        if ($checkIp && $others()->where('static_ip', $ip)->exists()) {
+            throw ValidationException::withMessages(['static_ip' => 'Another subscriber on this router already uses this IP address.']);
+        }
+
+        if ($checkMac && $others()->where('type', SubscriberType::Binding->value)->where('mac_address', $mac)->exists()) {
+            throw ValidationException::withMessages(['mac_address' => 'Another binding on this router already uses this MAC address.']);
+        }
+    }
+
+    private function syncBinding(Subscriber $subscriber, bool $wasBinding = false): void
+    {
+        if ($wasBinding || $subscriber->type === SubscriberType::Binding) {
+            $this->bindings->sync($subscriber);
         }
     }
 

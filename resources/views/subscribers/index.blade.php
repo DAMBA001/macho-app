@@ -1,5 +1,5 @@
 @php
-    $typeLabel = fn ($type) => $type === \App\Enums\SubscriberType::Pppoe ? 'PPPoE' : ucfirst($type->value);
+    $typeLabel = fn ($type) => match ($type) { \App\Enums\SubscriberType::Pppoe => 'PPPoE', \App\Enums\SubscriberType::Binding => 'IP/MAC binding', default => ucfirst($type->value) };
     $select = 'mt-1 block w-full text-sm';
     $filtered = collect($filters)->filter(fn ($value) => filled($value))->isNotEmpty();
 @endphp
@@ -10,7 +10,7 @@
             <div>
                 <p class="macho-section-title">Customers</p>
                 <h2 class="mt-1 text-2xl font-black tracking-tight leading-tight">Subscribers</h2>
-                <p class="mt-2 text-sm">Find PPPoE and Hotspot customers and check their service.</p>
+                <p class="mt-2 text-sm">Find PPPoE, Hotspot and binding customers and check their service.</p>
             </div>
 
             @can('subscribers.create')
@@ -33,7 +33,7 @@
                 <form method="GET" action="{{ route('subscribers.index') }}" class="grid gap-4 sm:grid-cols-2 lg:grid-cols-6 lg:items-end">
                     <div class="sm:col-span-2">
                         <x-input-label for="q" value="Search" />
-                        <x-text-input id="q" name="q" type="search" class="mt-1 block w-full text-sm" :value="$filters['q'] ?? ''" placeholder="Name, username, account, phone or email" />
+                        <x-text-input id="q" name="q" type="search" class="mt-1 block w-full text-sm" :value="$filters['q'] ?? ''" placeholder="Name, username, account, phone, email, IP or MAC" />
                     </div>
                     <div>
                         <x-input-label for="type" value="Type" />
@@ -85,7 +85,7 @@
                     @if ($filtered)
                         <x-ui.empty-state label="Subscribers" title="No matching subscribers" message="Try a different search or clear the filters." action="Clear filters" :href="route('subscribers.index')" />
                     @elseif (auth()->user()->can('subscribers.create'))
-                        <x-ui.empty-state label="Subscribers" title="No subscribers yet" message="Add your first PPPoE or Hotspot customer." action="Add subscriber" :href="route('subscribers.create')" />
+                        <x-ui.empty-state label="Subscribers" title="No subscribers yet" message="Add your first PPPoE, Hotspot or binding customer." action="Add subscriber" :href="route('subscribers.create')" />
                     @else
                         <x-ui.empty-state label="Subscribers" title="No subscribers yet" message="Subscribers added by your team will appear here." />
                     @endif
