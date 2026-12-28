@@ -2,10 +2,12 @@
 
 namespace App\Models;
 
+use App\Services\Workspace\WorkspaceSlug;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Facades\Storage;
 
 class Account extends Model
 {
@@ -43,6 +45,15 @@ class Account extends Model
     protected $casts = [
         'settings' => 'array',
     ];
+
+    protected static function booted(): void
+    {
+        static::creating(function (Account $account): void {
+            if (blank($account->slug)) {
+                $account->slug = app(WorkspaceSlug::class)->generate((string) $account->company_name);
+            }
+        });
+    }
 
     // ── RELATIONSHIPS ──────────────────────────────────────────
 
@@ -148,6 +159,36 @@ class Account extends Model
     }
 
     // ── HELPER METHODS ─────────────────────────────────────────
+
+    public function displayName(): string
+    {
+        return filled($this->brand_name) ? $this->brand_name : (string) $this->company_name;
+    }
+
+    /**
+     * The brand colour when it is a safe #rrggbb value.
+     */
+    public function brandColor(): ?string
+    {
+        return is_string($this->brand_color) && preg_match('/^#[0-9a-fA-F]{6}$/D', $this->brand_color)
+            ? strtolower($this->brand_color)
+            : null;
+    }
+
+    public function logoUrl(): ?string
+    {
+        if (blank($this->logo_path)) {
+            return null;
+        }
+
+        $disk = (string) config('workspace.logo.disk', 'public');
+
+        if ($disk === 'public') {
+            return '/storage/'.ltrim($this->logo_path, '/');
+        }
+
+        return Storage::disk($disk)->url($this->logo_path);
+    }
 
     public function setting(string $key, mixed $default = null): mixed
     {
