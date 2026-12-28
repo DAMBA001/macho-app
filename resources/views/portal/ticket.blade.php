@@ -5,7 +5,7 @@
 @section('content')
     <a class="back" href="{{ $portal->url('tickets.index') }}">&larr; Support</a>
     <h1>{{ $ticket->subject }}</h1>
-    <p class="lead">{{ $ticket->number }} · <span class="pill">{{ F::label($ticket->status) }}</span></p>
+    <p class="lead">{{ $ticket->number }}@if ($category) · {{ $category }}@endif · <span class="pill">{{ F::label($ticket->status) }}</span></p>
 
     <ol class="thread">
         @if (filled($ticket->description))

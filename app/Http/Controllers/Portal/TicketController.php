@@ -79,6 +79,7 @@ class TicketController extends PortalController
 
         return view('portal.ticket', [
             'ticket' => $model,
+            'category' => filled($model->category) ? ($this->categories()[$model->category] ?? $model->category) : null,
             'comments' => TicketComment::query()
                 ->where('account_id', $portal->account->getKey())
                 ->where('ticket_id', $model->getKey())
