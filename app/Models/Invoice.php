@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\InvoiceStatus;
 use App\Models\Concerns\BelongsToAccount;
 use App\Support\Money;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -65,9 +66,10 @@ class Invoice extends Model
         ];
     }
 
+    /** Includes deleted subscribers, whose invoices stay on record. */
     public function subscriber(): BelongsTo
     {
-        return $this->belongsTo(Subscriber::class, 'subscriber_id');
+        return $this->belongsTo(Subscriber::class, 'subscriber_id')->withTrashed();
     }
 
     public function package(): BelongsTo
@@ -93,5 +95,51 @@ class Invoice extends Model
     public function balance(): Money
     {
         return new Money(max(0, $this->total_minor - $this->paid_minor), $this->currency);
+    }
+
+    public function subtotal(): Money
+    {
+        return new Money($this->subtotal_minor, $this->currency);
+    }
+
+    public function tax(): Money
+    {
+        return new Money($this->tax_minor, $this->currency);
+    }
+
+    public function paid(): Money
+    {
+        return new Money($this->paid_minor, $this->currency);
+    }
+
+    public function overpaid(): Money
+    {
+        return new Money(max(0, $this->paid_minor - $this->total_minor), $this->currency);
+    }
+
+    /** @return list<string> */
+    public static function openStatuses(): array
+    {
+        return [InvoiceStatus::Pending->value, InvoiceStatus::Partial->value, InvoiceStatus::Overdue->value];
+    }
+
+    public function scopeOpen(Builder $query): Builder
+    {
+        return $query->whereIn('status', self::openStatuses());
+    }
+
+    public function isOpen(): bool
+    {
+        return in_array($this->status->value, self::openStatuses(), true);
+    }
+
+    public function isPastDue(): bool
+    {
+        return $this->due_at !== null && $this->due_at->lessThan(now());
+    }
+
+    public function canBeCancelled(): bool
+    {
+        return in_array($this->status, [InvoiceStatus::Pending, InvoiceStatus::Overdue], true) && $this->paid_minor === 0;
     }
 }
