@@ -16,11 +16,12 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\URL;
+use Tests\Concerns\BypassesTenancyOutsideRequests;
 use Tests\TestCase;
 
 class PushSnapshotMonitoringTest extends TestCase
 {
-    use RefreshDatabase;
+    use BypassesTenancyOutsideRequests, RefreshDatabase;
 
     protected function tearDown(): void
     {
@@ -694,7 +695,7 @@ class PushSnapshotMonitoringTest extends TestCase
             ->patch(route('mikrotik-devices.push-monitoring.update', [$site, $device]), [
                 'push_action' => 'enable',
             ])
-            ->assertForbidden();
+            ->assertNotFound();
 
         $this->assertFalse($device->fresh()->push_enabled);
         $this->assertNull($device->fresh()->push_token_hash);

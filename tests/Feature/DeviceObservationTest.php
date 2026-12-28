@@ -10,11 +10,12 @@ use App\Models\ScanResult;
 use App\Models\Site;
 use App\Services\DeviceObservationService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Concerns\BypassesTenancyOutsideRequests;
 use Tests\TestCase;
 
 class DeviceObservationTest extends TestCase
 {
-    use RefreshDatabase;
+    use BypassesTenancyOutsideRequests, RefreshDatabase;
 
     public function test_observation_is_created_from_scan_result_devices(): void
     {

@@ -13,11 +13,12 @@ use App\Models\Site;
 use App\Models\Subscription;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Concerns\BypassesTenancyOutsideRequests;
 use Tests\TestCase;
 
 class MonitoringTest extends TestCase
 {
-    use RefreshDatabase;
+    use BypassesTenancyOutsideRequests, RefreshDatabase;
 
     protected function setUp(): void
     {

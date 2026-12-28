@@ -34,6 +34,7 @@ use App\Services\PushMonitoringReadinessService;
 use App\Services\ProductionSmokeTestService;
 use App\Services\Network\SshHostKey;
 use App\Services\ScannerReadinessService;
+use App\Tenancy\OperatorCommandTenant;
 use App\Tenancy\TenantContext;
 use Database\Seeders\DemoDataSeeder;
 use Illuminate\Foundation\Inspiring;
@@ -179,7 +180,7 @@ Artisan::command('macho:reset-ssh-host-key {mikrotikDevice : MikroTik gateway ID
 })->purpose('Clear the pinned SSH host key of a MikroTik gateway');
 
 Artisan::command('macho:pull-monitor-device {mikrotikDevice : MikroTik gateway ID} {--dry-run : Show what would run without scanning}', function (MikrotikPullMonitoringService $pullMonitoring) {
-    $device = MikrotikDevice::find((int) $this->argument('mikrotikDevice'));
+    $device = OperatorCommandTenant::find(MikrotikDevice::class, $this->argument('mikrotikDevice'));
 
     if (! $device) {
         $this->error('MikroTik gateway not found.');
@@ -295,7 +296,7 @@ Artisan::command('macho:field-scan {gateway : MikroTik gateway ID} {--url=http:/
         return 1;
     }
 
-    $device = MikrotikDevice::with('site')->find($gatewayId);
+    $device = OperatorCommandTenant::find(MikrotikDevice::class, $gatewayId, ['site']);
 
     if (! $device) {
         $this->error('ERROR_CODE=gateway_not_found');
@@ -314,7 +315,7 @@ Artisan::command('macho:field-scan {gateway : MikroTik gateway ID} {--url=http:/
         'HTTP_USER_AGENT' => 'macho:field-scan',
     ]);
 
-    $result = $freeScanService->runFieldTrial($request, $device);
+    $result = OperatorCommandTenant::run($device, fn () => $freeScanService->runFieldTrial($request, $device));
 
     if (! ($result['success'] ?? false)) {
         $this->error('ERROR_CODE=' . ($result['error_code'] ?? 'scanner_failed'));
@@ -328,7 +329,7 @@ Artisan::command('macho:field-scan {gateway : MikroTik gateway ID} {--url=http:/
         return 1;
     }
 
-    $scanResult = ScanResult::with(['gatewayHealth', 'detectedDevices'])->findOrFail($result['scan_result_id']);
+    $scanResult = OperatorCommandTenant::run($device, fn () => ScanResult::with(['gatewayHealth', 'detectedDevices'])->findOrFail($result['scan_result_id']));
     $devicesCount = $scanResult->detectedDevices->count();
     $apCandidatesCount = $scanResult->detectedDevices
         ->whereIn('device_category', ['likely_ap', 'possible_ap'])
@@ -353,7 +354,7 @@ Artisan::command('macho:field-scan {gateway : MikroTik gateway ID} {--url=http:/
 })->purpose('Run a local read-only field scan for one gateway and save the scan result');
 
 Artisan::command('macho:rescore-scan {scanResult : Scan result ID}', function (MikrotikScanParserService $parser) {
-    $scanResult = ScanResult::with('detectedDevices')->find((int) $this->argument('scanResult'));
+    $scanResult = OperatorCommandTenant::find(ScanResult::class, $this->argument('scanResult'), ['detectedDevices']);
 
     if (! $scanResult) {
         $this->error('Scan result not found.');
@@ -415,9 +416,12 @@ Artisan::command('macho:rescore-scan {scanResult : Scan result ID}', function (M
         $updated++;
     }
 
-    $scanResult->refresh()->load('detectedDevices');
-    app(DeviceObservationService::class)->ingestScanResult($scanResult);
-    $faultEvents = app(NetworkFaultIntelligenceService::class)->analyzeScanResult($scanResult);
+    $faultEvents = OperatorCommandTenant::run($scanResult, function () use ($scanResult) {
+        $scanResult->refresh()->load('detectedDevices');
+        app(DeviceObservationService::class)->ingestScanResult($scanResult);
+
+        return app(NetworkFaultIntelligenceService::class)->analyzeScanResult($scanResult);
+    });
 
     $after = $scanResult->detectedDevices
         ->whereIn('device_category', ['likely_ap', 'possible_ap'])
@@ -434,7 +438,7 @@ Artisan::command('macho:rescore-scan {scanResult : Scan result ID}', function (M
 })->purpose('Rescore saved detected devices from existing read-only scan evidence');
 
 Artisan::command('macho:analyze-faults {scanResult : Scan result ID}', function (NetworkFaultIntelligenceService $faults) {
-    $scanResult = ScanResult::with(['detectedDevices', 'gatewayHealth'])->find((int) $this->argument('scanResult'));
+    $scanResult = OperatorCommandTenant::find(ScanResult::class, $this->argument('scanResult'), ['detectedDevices', 'gatewayHealth']);
 
     if (! $scanResult) {
         $this->error('Scan result not found.');
@@ -442,7 +446,7 @@ Artisan::command('macho:analyze-faults {scanResult : Scan result ID}', function 
         return 1;
     }
 
-    $events = $faults->analyzeScanResult($scanResult);
+    $events = OperatorCommandTenant::run($scanResult, fn () => $faults->analyzeScanResult($scanResult));
 
     $this->info('Fault location intelligence analysis complete.');
     $this->line('scan_result_id: ' . $scanResult->id);
@@ -458,7 +462,7 @@ Artisan::command('macho:analyze-faults {scanResult : Scan result ID}', function 
 })->purpose('Analyze stored scan-result evidence for fault location intelligence without contacting a MikroTik');
 
 Artisan::command('macho:analyze-site-faults {site : Site ID} {--device= : Optional MikroTik gateway ID}', function (NetworkFaultIntelligenceService $faults) {
-    $site = Site::find((int) $this->argument('site'));
+    $site = OperatorCommandTenant::find(Site::class, $this->argument('site'));
 
     if (! $site) {
         $this->error('Site not found.');
@@ -468,13 +472,13 @@ Artisan::command('macho:analyze-site-faults {site : Site ID} {--device= : Option
 
     $deviceId = filled($this->option('device')) ? (int) $this->option('device') : null;
 
-    if ($deviceId !== null && ! MikrotikDevice::where('site_id', $site->id)->whereKey($deviceId)->exists()) {
+    if ($deviceId !== null && ! OperatorCommandTenant::run($site, fn () => MikrotikDevice::where('site_id', $site->id)->whereKey($deviceId)->exists())) {
         $this->error('MikroTik gateway was not found for this site.');
 
         return 1;
     }
 
-    $events = $faults->analyzeSite($site->id, $deviceId);
+    $events = OperatorCommandTenant::run($site, fn () => $faults->analyzeSite($site->id, $deviceId));
 
     $this->info('Site fault location intelligence analysis complete.');
     $this->line('site_id: ' . $site->id);
@@ -491,7 +495,7 @@ Artisan::command('macho:analyze-site-faults {site : Site ID} {--device= : Option
 })->purpose('Analyze latest stored site/gateway evidence for fault location intelligence without contacting a MikroTik');
 
 Artisan::command('macho:evaluate-fault-alerts {networkFaultEvent : Network fault event ID}', function (FaultAlertService $faultAlerts) {
-    $event = \App\Models\NetworkFaultEvent::find((int) $this->argument('networkFaultEvent'));
+    $event = OperatorCommandTenant::find(\App\Models\NetworkFaultEvent::class, $this->argument('networkFaultEvent'));
 
     if (! $event) {
         $this->error('Network fault event not found.');
@@ -499,7 +503,7 @@ Artisan::command('macho:evaluate-fault-alerts {networkFaultEvent : Network fault
         return 1;
     }
 
-    $deliveries = $faultAlerts->evaluate($event);
+    $deliveries = OperatorCommandTenant::run($event, fn () => $faultAlerts->evaluate($event));
 
     $this->info('Fault alert evaluation complete.');
     $this->line('network_fault_event_id: ' . $event->id);
@@ -526,7 +530,7 @@ Artisan::command('macho:process-fault-alerts', function (FaultAlertService $faul
 })->purpose('Review pending fault alert placeholder deliveries without sending external notifications');
 
 Artisan::command('macho:ingest-observations {scanResult : Scan result ID}', function (DeviceObservationService $observations) {
-    $scanResult = ScanResult::with('detectedDevices')->find((int) $this->argument('scanResult'));
+    $scanResult = OperatorCommandTenant::find(ScanResult::class, $this->argument('scanResult'), ['detectedDevices']);
 
     if (! $scanResult) {
         $this->error('Scan result not found.');
@@ -534,18 +538,18 @@ Artisan::command('macho:ingest-observations {scanResult : Scan result ID}', func
         return 1;
     }
 
-    $ingested = $observations->ingestScanResult($scanResult);
+    $ingested = OperatorCommandTenant::run($scanResult, fn () => $observations->ingestScanResult($scanResult));
 
     $this->info('Device observations ingested.');
     $this->line('scan_result_id: ' . $scanResult->id);
     $this->line('observations_touched: ' . $ingested->count());
-    $this->line('gateway_observation_count: ' . $scanResult->mikrotikDevice?->deviceObservations()->count());
+    $this->line('gateway_observation_count: ' . OperatorCommandTenant::run($scanResult, fn () => $scanResult->mikrotikDevice?->deviceObservations()->count()));
 
     return 0;
 })->purpose('Ingest device observations from an existing scan result without running a MikroTik scan');
 
 Artisan::command('macho:simulate-routeros-push {mikrotikDevice : MikroTik gateway ID}', function (MikrotikPushSnapshotService $snapshots) {
-    $device = MikrotikDevice::find((int) $this->argument('mikrotikDevice'));
+    $device = OperatorCommandTenant::find(MikrotikDevice::class, $this->argument('mikrotikDevice'));
 
     if (! $device) {
         $this->error('MikroTik gateway not found.');
@@ -553,7 +557,7 @@ Artisan::command('macho:simulate-routeros-push {mikrotikDevice : MikroTik gatewa
         return 1;
     }
 
-    $snapshot = $snapshots->ingest($device, [
+    $snapshot = OperatorCommandTenant::run($device, fn () => $snapshots->ingest($device, [
         'identity' => $device->router_identity ?: $device->name,
         'routeros_version' => $device->routeros_version ?: 'test',
         'model' => $device->board_name ?: 'local-fake',
@@ -584,7 +588,7 @@ Artisan::command('macho:simulate-routeros-push {mikrotikDevice : MikroTik gatewa
             'status' => 'bound',
         ]],
         'captured_at' => now()->toISOString(),
-    ], '127.0.0.1');
+    ], '127.0.0.1'));
 
     $this->info('Local fake RouterOS push snapshot ingested.');
     $this->line('snapshot_id: ' . $snapshot->id);
@@ -601,7 +605,7 @@ Artisan::command('macho:push-snapshot-test {mikrotikDevice : MikroTik gateway ID
 })->purpose('Alias for macho:simulate-routeros-push');
 
 Artisan::command('macho:push-readiness {mikrotikDevice : MikroTik gateway ID} {--json : Output structured readiness JSON}', function (PushMonitoringReadinessService $readiness) {
-    $device = MikrotikDevice::find((int) $this->argument('mikrotikDevice'));
+    $device = OperatorCommandTenant::find(MikrotikDevice::class, $this->argument('mikrotikDevice'));
 
     if (! $device) {
         $this->error('MikroTik gateway not found.');
@@ -609,7 +613,7 @@ Artisan::command('macho:push-readiness {mikrotikDevice : MikroTik gateway ID} {-
         return 1;
     }
 
-    $result = $readiness->evaluate($device);
+    $result = OperatorCommandTenant::run($device, fn () => $readiness->evaluate($device));
 
     if ($this->option('json')) {
         $this->line(json_encode($result, JSON_PRETTY_PRINT));
@@ -642,7 +646,7 @@ Artisan::command('macho:push-readiness {mikrotikDevice : MikroTik gateway ID} {-
 })->purpose('Analyze local field readiness for RouterOS push monitoring without contacting a MikroTik');
 
 Artisan::command('macho:field-trial-readiness {mikrotikDevice : MikroTik gateway ID} {--json : Output structured field-trial readiness JSON}', function (PushMonitoringFieldTrialService $fieldTrials) {
-    $device = MikrotikDevice::find((int) $this->argument('mikrotikDevice'));
+    $device = OperatorCommandTenant::find(MikrotikDevice::class, $this->argument('mikrotikDevice'));
 
     if (! $device) {
         $this->error('MikroTik gateway not found.');
@@ -650,9 +654,12 @@ Artisan::command('macho:field-trial-readiness {mikrotikDevice : MikroTik gateway
         return 1;
     }
 
-    $trial = $fieldTrials->latestOrCreate($device);
-    $summary = $fieldTrials->summary($device);
-    $trial = $summary['trial'] ?? $trial->fresh();
+    [$trial, $summary] = OperatorCommandTenant::run($device, function () use ($fieldTrials, $device) {
+        $trial = $fieldTrials->latestOrCreate($device);
+        $summary = $fieldTrials->summary($device);
+
+        return [$summary['trial'] ?? $trial->fresh(), $summary];
+    });
     $snapshot = $summary['latest_snapshot'];
     $readiness = $summary['readiness'];
     $quality = $summary['latest_snapshot_quality'];
@@ -838,33 +845,37 @@ Artisan::command('macho:reset-demo {--force : Allow reset in production}', funct
     }
 
     $accountId = $account->id;
-    $siteIds = Site::where('account_id', $accountId)->pluck('id');
-    $scanIds = ScanResult::where('account_id', $accountId)->pluck('id');
-    $chainIds = Chain::where('account_id', $accountId)->pluck('id');
-    $gatewayIds = MikrotikDevice::where('account_id', $accountId)->pluck('id');
-    $fingerprintIds = MikrotikFingerprint::whereIn('first_mikrotik_device_id', $gatewayIds)->pluck('id');
+    $deleted = OperatorCommandTenant::run((int) $accountId, function () use ($accountId) {
+        $siteIds = Site::where('account_id', $accountId)->pluck('id');
+        $scanIds = ScanResult::where('account_id', $accountId)->pluck('id');
+        $chainIds = Chain::where('account_id', $accountId)->pluck('id');
+        $gatewayIds = MikrotikDevice::where('account_id', $accountId)->pluck('id');
+        $fingerprintIds = MikrotikFingerprint::whereIn('first_mikrotik_device_id', $gatewayIds)->pluck('id');
 
-    $deleted = [
-        'events' => Event::where('account_id', $accountId)->delete(),
-        'fault_detections' => FaultDetection::where('account_id', $accountId)->delete(),
-        'chain_nodes' => ChainNode::where('account_id', $accountId)->orWhereIn('chain_id', $chainIds)->delete(),
-        'chains' => Chain::where('account_id', $accountId)->delete(),
-        'detected_devices' => DetectedDevice::where('account_id', $accountId)->orWhereIn('scan_result_id', $scanIds)->delete(),
-        'gateway_health' => GatewayHealth::where('account_id', $accountId)->orWhereIn('scan_result_id', $scanIds)->delete(),
-        'free_scan_attempts' => FreeScanAttempt::where('account_id', $accountId)->delete(),
-        'mikrotik_pull_monitoring_runs' => class_exists(\App\Models\MikrotikPullMonitoringRun::class)
-            ? \App\Models\MikrotikPullMonitoringRun::where('account_id', $accountId)->delete()
-            : 0,
-        'scan_results' => ScanResult::where('account_id', $accountId)->delete(),
-        'access_points' => AccessPoint::where('account_id', $accountId)->delete(),
-        'mikrotik_fingerprints' => MikrotikFingerprint::whereIn('id', $fingerprintIds)->delete(),
-        'mikrotik_devices' => MikrotikDevice::where('account_id', $accountId)->delete(),
-        'sites' => Site::whereIn('id', $siteIds)->delete(),
-        'subscriptions' => Subscription::where('account_id', $accountId)->delete(),
-        'users' => User::where('account_id', $accountId)
-            ->where('email', DemoDataSeeder::DEMO_EMAIL)
-            ->delete(),
-    ];
+        $deleted = [
+            'events' => Event::where('account_id', $accountId)->delete(),
+            'fault_detections' => FaultDetection::where('account_id', $accountId)->delete(),
+            'chain_nodes' => ChainNode::where('account_id', $accountId)->orWhereIn('chain_id', $chainIds)->delete(),
+            'chains' => Chain::where('account_id', $accountId)->delete(),
+            'detected_devices' => DetectedDevice::where('account_id', $accountId)->orWhereIn('scan_result_id', $scanIds)->delete(),
+            'gateway_health' => GatewayHealth::where('account_id', $accountId)->orWhereIn('scan_result_id', $scanIds)->delete(),
+            'free_scan_attempts' => FreeScanAttempt::where('account_id', $accountId)->delete(),
+            'mikrotik_pull_monitoring_runs' => class_exists(\App\Models\MikrotikPullMonitoringRun::class)
+                ? \App\Models\MikrotikPullMonitoringRun::where('account_id', $accountId)->delete()
+                : 0,
+            'scan_results' => ScanResult::where('account_id', $accountId)->delete(),
+            'access_points' => AccessPoint::where('account_id', $accountId)->delete(),
+            'mikrotik_fingerprints' => MikrotikFingerprint::whereIn('id', $fingerprintIds)->delete(),
+            'mikrotik_devices' => MikrotikDevice::where('account_id', $accountId)->delete(),
+            'sites' => Site::whereIn('id', $siteIds)->delete(),
+            'subscriptions' => Subscription::where('account_id', $accountId)->delete(),
+            'users' => User::where('account_id', $accountId)
+                ->where('email', DemoDataSeeder::DEMO_EMAIL)
+                ->delete(),
+        ];
+
+        return $deleted;
+    });
 
     $deleted['accounts'] = Account::whereKey($accountId)->delete();
 

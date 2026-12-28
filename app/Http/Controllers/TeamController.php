@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\Permission;
+use App\Enums\Role;
 use App\Models\User;
 use App\Services\RolePermissionService;
 use Illuminate\Http\RedirectResponse;
@@ -13,16 +15,22 @@ class TeamController extends Controller
 {
     public function index(Request $request, RolePermissionService $permissions): View
     {
-        $permissions->ensureCanManageTeam($request->user());
+        $actor = $request->user();
+        $permissions->ensureCanViewTeam($actor);
 
-        $members = User::where('account_id', $request->user()->account_id)
-            ->orderByRaw("case role when 'owner' then 1 when 'admin' then 2 when 'technician' then 3 else 4 end")
+        $order = array_flip(RolePermissionService::roles());
+        $members = User::where('account_id', $actor->account_id)
             ->orderBy('name')
-            ->get();
+            ->get()
+            ->sortBy(fn (User $member) => $order[$member->role] ?? count($order))
+            ->values();
 
         return view('team.index', [
             'members' => $members,
-            'roles' => RolePermissionService::ROLES,
+            'roles' => $permissions->assignableRoles($actor),
+            'allRoles' => Role::cases(),
+            'catalog' => $this->permissionCatalog(),
+            'canManage' => $permissions->canManageTeam($actor),
             'permissions' => $permissions,
         ]);
     }
@@ -35,7 +43,7 @@ class TeamController extends Controller
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'string', 'lowercase', 'email', 'max:255', 'unique:users,email'],
-            'role' => ['required', 'string', Rule::in(RolePermissionService::ROLES)],
+            'role' => ['required', 'string', Rule::enum(Role::class)],
             'password' => ['required', 'string', 'min:8', 'max:255'],
         ]);
 
@@ -59,13 +67,13 @@ class TeamController extends Controller
         $this->authorizeMember($actor, $member);
 
         $validated = $request->validate([
-            'role' => ['required', 'string', Rule::in(RolePermissionService::ROLES)],
+            'role' => ['required', 'string', Rule::enum(Role::class)],
         ]);
 
         abort_unless($permissions->canChangeTeamMember($actor, $member), 403);
         abort_unless($permissions->canAssignRole($actor, $validated['role']), 403);
 
-        if ($member->hasRole('owner') && $validated['role'] !== 'owner') {
+        if ($permissions->roleOf($member) === Role::Owner && $validated['role'] !== Role::Owner->value) {
             abort_unless($this->ownerCount($actor) > 1, 422, 'This account must keep at least one owner.');
         }
 
@@ -83,7 +91,7 @@ class TeamController extends Controller
 
         abort_unless($permissions->canChangeTeamMember($actor, $member), 403);
 
-        if ($member->hasRole('owner')) {
+        if ($permissions->roleOf($member) === Role::Owner) {
             abort_unless($this->ownerCount($actor) > 1, 422, 'This account must keep at least one owner.');
         }
 
@@ -100,7 +108,19 @@ class TeamController extends Controller
     private function ownerCount(User $actor): int
     {
         return User::where('account_id', $actor->account_id)
-            ->where('role', 'owner')
+            ->where('role', Role::Owner->value)
             ->count();
+    }
+
+    /** @return array<string, list<Permission>> */
+    private function permissionCatalog(): array
+    {
+        $catalog = [];
+
+        foreach (Permission::cases() as $permission) {
+            $catalog[explode('.', $permission->value)[0]][] = $permission;
+        }
+
+        return $catalog;
     }
 }

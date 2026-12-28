@@ -15,11 +15,12 @@ use App\Services\MikrotikScanParserService;
 use App\Services\MikrotikScannerService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
+use Tests\Concerns\BypassesTenancyOutsideRequests;
 use Tests\TestCase;
 
 class FaultAlertNotificationTest extends TestCase
 {
-    use RefreshDatabase;
+    use BypassesTenancyOutsideRequests, RefreshDatabase;
 
     public function test_high_severity_fault_creates_default_in_app_alert_delivery(): void
     {

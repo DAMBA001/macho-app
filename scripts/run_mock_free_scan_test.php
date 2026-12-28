@@ -26,6 +26,8 @@ $account = Account::create([
     'status' => 'trial',
 ]);
 
+$app->make(App\Tenancy\TenantContext::class)->set($account);
+
 // Create site
 $site = Site::create([
     'account_id' => $account->id,

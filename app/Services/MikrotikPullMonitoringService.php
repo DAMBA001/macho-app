@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\MikrotikDevice;
 use App\Models\MikrotikPullMonitoringRun;
 use App\Models\ScanResult;
+use App\Tenancy\TenantContext;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -39,7 +40,7 @@ class MikrotikPullMonitoringService
             $query->limit($limit);
         }
 
-        return $query->get();
+        return app(TenantContext::class)->acrossAccounts(fn () => $query->get());
     }
 
     public function runDue(?int $limit = 10, ?int $deviceId = null, bool $dryRun = false, ?callable $line = null): array
@@ -67,6 +68,11 @@ class MikrotikPullMonitoringService
     }
 
     public function runDevice(MikrotikDevice $device, bool $dryRun = false): array
+    {
+        return app(TenantContext::class)->runAs((int) $device->account_id, fn () => $this->monitorDevice($device, $dryRun));
+    }
+
+    private function monitorDevice(MikrotikDevice $device, bool $dryRun): array
     {
         $device->refresh();
 

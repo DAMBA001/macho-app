@@ -15,11 +15,12 @@ use App\Services\MikrotikScanParserService;
 use App\Services\MikrotikScannerService;
 use App\Services\NetworkFaultIntelligenceService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Concerns\BypassesTenancyOutsideRequests;
 use Tests\TestCase;
 
 class NetworkFaultIntelligenceTest extends TestCase
 {
-    use RefreshDatabase;
+    use BypassesTenancyOutsideRequests, RefreshDatabase;
 
     public function test_missing_high_confidence_ap_observation_creates_ap_fault_event(): void
     {

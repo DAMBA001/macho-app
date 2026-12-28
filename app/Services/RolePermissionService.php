@@ -2,48 +2,81 @@
 
 namespace App\Services;
 
+use App\Enums\Permission;
+use App\Enums\Role;
 use App\Models\User;
 
+/**
+ * Answers the monitoring screens' access questions from the shared
+ * Role and Permission catalog.
+ */
 class RolePermissionService
 {
-    public const ROLES = ['owner', 'admin', 'technician', 'viewer'];
+    /** @return list<string> */
+    public static function roles(): array
+    {
+        return array_column(Role::cases(), 'value');
+    }
+
+    public function roleOf(User $user): ?Role
+    {
+        return Role::tryFrom((string) $user->role);
+    }
+
+    public function canViewTeam(User $user): bool
+    {
+        return $user->hasPermission(Permission::StaffView);
+    }
 
     public function canManageTeam(User $user): bool
     {
-        return $user->hasRole(['owner', 'admin']);
+        return $user->hasPermission(Permission::StaffManage);
     }
 
     public function canManageBilling(User $user): bool
     {
-        return $user->hasRole('owner');
+        return $user->hasPermission(Permission::PlatformBillingManage);
     }
 
     public function canManageOperationalData(User $user): bool
     {
-        return $user->hasRole(['owner', 'admin']);
+        return $user->hasPermission(Permission::RoutersManage);
     }
 
     public function canRunOperationalActions(User $user): bool
     {
-        return $user->hasRole(['owner', 'admin', 'technician']);
+        return $user->hasPermission(Permission::RoutersOperate);
     }
 
     public function canReadOperationalData(User $user): bool
     {
-        return $user->hasRole(self::ROLES);
+        return $user->hasPermission(Permission::RoutersView);
     }
 
-    public function canAssignRole(User $actor, string $role): bool
+    /**
+     * An actor may only hand out roles whose permissions they hold themselves.
+     */
+    public function canAssignRole(User $actor, Role|string $role): bool
     {
-        if (! in_array($role, self::ROLES, true)) {
+        $role = $role instanceof Role ? $role : Role::tryFrom($role);
+
+        if ($role === null || ! $this->canManageTeam($actor)) {
             return false;
         }
 
-        if ($role === 'owner') {
-            return $actor->hasRole('owner');
+        foreach ($role->permissions() as $permission) {
+            if (! $actor->hasPermission($permission)) {
+                return false;
+            }
         }
 
-        return $this->canManageTeam($actor);
+        return true;
+    }
+
+    /** @return list<Role> */
+    public function assignableRoles(User $actor): array
+    {
+        return array_values(array_filter(Role::cases(), fn (Role $role) => $this->canAssignRole($actor, $role)));
     }
 
     public function canChangeTeamMember(User $actor, User $member): bool
@@ -52,15 +85,18 @@ class RolePermissionService
             return false;
         }
 
-        if ($actor->account_id !== $member->account_id) {
+        if ($actor->account_id === null || (int) $actor->account_id !== (int) $member->account_id) {
             return false;
         }
 
-        if ($member->hasRole('owner')) {
-            return $actor->hasRole('owner');
-        }
+        $memberRole = $this->roleOf($member);
 
-        return true;
+        return $memberRole === null || $this->canAssignRole($actor, $memberRole);
+    }
+
+    public function ensureCanViewTeam(User $user): void
+    {
+        abort_unless($this->canViewTeam($user), 403);
     }
 
     public function ensureCanManageTeam(User $user): void
@@ -81,5 +117,10 @@ class RolePermissionService
     public function ensureCanRunOperationalActions(User $user): void
     {
         abort_unless($this->canRunOperationalActions($user), 403);
+    }
+
+    public function ensureCanReadOperationalData(User $user): void
+    {
+        abort_unless($this->canReadOperationalData($user), 403);
     }
 }
