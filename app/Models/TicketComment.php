@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToAccount;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -17,6 +18,10 @@ class TicketComment extends Model
         'subscriber_id',
         'is_internal',
         'body',
+    ];
+
+    protected $attributes = [
+        'is_internal' => false,
     ];
 
     protected function casts(): array
@@ -38,6 +43,11 @@ class TicketComment extends Model
 
     public function subscriber(): BelongsTo
     {
-        return $this->belongsTo(Subscriber::class, 'subscriber_id');
+        return $this->belongsTo(Subscriber::class, 'subscriber_id')->withTrashed();
+    }
+
+    public function scopeVisibleToSubscriber(Builder $query): Builder
+    {
+        return $query->where('is_internal', false);
     }
 }

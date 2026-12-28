@@ -2,17 +2,19 @@
 
 namespace App\Providers\Modules;
 
+use App\Contracts\TicketService;
+use App\Services\Support\TicketManager;
 use Illuminate\Support\ServiceProvider;
 
 class SupportServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        // Bind this module's contracts here.
+        $this->app->bind(TicketService::class, TicketManager::class);
     }
 
     public function boot(): void
     {
-        // Register this module's listeners, policies and schedules here.
+        // This module has no listeners or schedules.
     }
 }
