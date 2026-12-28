@@ -30,7 +30,7 @@
             @endif
 
             @if ($total === 0)
-                <x-ui.empty-state
+                <x-ui.empty-state label="Packages"
                     title="No packages yet"
                     :message="$canManage ? 'Create your first Hotspot, PPPoE or data bundle package.' : 'Ask an owner or admin to create the first package.'"
                     :action="$canManage ? 'Add package' : null"
@@ -70,7 +70,7 @@
                     </form>
 
                     @if ($packages->isEmpty())
-                        <x-ui.empty-state title="No matching packages" message="Try a different type or status." action="Show all packages" :href="route('packages.index')" />
+                        <x-ui.empty-state label="Packages" title="No matching packages" message="Try a different type or status." action="Show all packages" :href="route('packages.index')" />
                     @else
                         <ul class="space-y-3 lg:hidden">
                             @foreach ($packages as $package)

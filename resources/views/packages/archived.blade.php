@@ -16,7 +16,7 @@
     <div class="py-8">
         <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
             @if ($packages->isEmpty())
-                <x-ui.empty-state title="No archived packages" message="Packages you archive will appear here." />
+                <x-ui.empty-state label="Packages" title="No archived packages" message="Packages you archive will appear here." />
             @else
                 <x-ui.table-shell>
                     <ul class="space-y-3 lg:hidden">

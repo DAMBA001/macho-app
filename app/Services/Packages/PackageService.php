@@ -57,6 +57,7 @@ class PackageService
     {
         return DB::transaction(function () use ($attributes, $routerIds): Package {
             $this->lockCatalog();
+            $this->ensureAccountCurrency($attributes);
 
             $package = new Package($this->only($attributes));
             $last = Package::query()->max('sort_order');
@@ -77,6 +78,9 @@ class PackageService
     public function update(Package $package, array $attributes, array $routerIds = []): Package
     {
         return DB::transaction(function () use ($package, $attributes, $routerIds): Package {
+            $this->lockCatalog();
+            $this->ensureAccountCurrency($attributes);
+
             $package = Package::query()->lockForUpdate()->findOrFail($package->getKey());
             $before = $this->snapshot($package);
 
@@ -181,6 +185,17 @@ class PackageService
     private function lockCatalog(): void
     {
         Account::query()->whereKey($this->tenant->require())->lockForUpdate()->value('id');
+    }
+
+    private function ensureAccountCurrency(array $attributes): void
+    {
+        $currency = $attributes['currency'] ?? null;
+
+        if ($currency !== null && $currency !== Account::query()->whereKey($this->tenant->require())->value('currency')) {
+            throw ValidationException::withMessages([
+                'price' => 'The workspace currency just changed. Enter the price again.',
+            ]);
+        }
     }
 
     private function only(array $attributes): array

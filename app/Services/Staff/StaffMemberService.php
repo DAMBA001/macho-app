@@ -73,6 +73,57 @@ class StaffMemberService
         abort_unless($others, 422, 'This account must keep at least one active owner.');
     }
 
+    public function isLastActiveOwner(User $user): bool
+    {
+        if ($user->account_id === null || $this->permissions->roleOf($user) !== Role::Owner || ! $user->isActiveStaff()) {
+            return false;
+        }
+
+        return ! User::query()
+            ->where('account_id', $user->account_id)
+            ->where('role', Role::Owner->value)
+            ->where('is_active', true)
+            ->whereKeyNot($user->getKey())
+            ->exists();
+    }
+
+    /**
+     * Delete a user's own login unless that would leave the account without an active owner.
+     */
+    public function deleteOwnAccount(User $user, Closure $beforeDelete): void
+    {
+        if ($user->account_id === null) {
+            $beforeDelete();
+            $user->delete();
+
+            return;
+        }
+
+        DB::transaction(function () use ($user, $beforeDelete): void {
+            $account = Account::query()->whereKey($user->account_id)->lockForUpdate()->firstOrFail();
+            $current = User::query()->findOrFail($user->getKey());
+
+            if ($this->isLastActiveOwner($current)) {
+                throw ValidationException::withMessages([
+                    'password' => 'You are the last active owner. Make another team member an owner before deleting your account.',
+                ])->errorBag('userDeletion');
+            }
+
+            if ((int) $account->owner_user_id === (int) $current->getKey()) {
+                $account->update(['owner_user_id' => User::query()
+                    ->where('account_id', $account->id)
+                    ->where('role', Role::Owner->value)
+                    ->where('is_active', true)
+                    ->whereKeyNot($current->getKey())
+                    ->orderBy('id')
+                    ->value('id')]);
+            }
+
+            $beforeDelete();
+            $user->delete();
+        });
+    }
+
     public function updatePhone(User $actor, User $member, ?string $phone): void
     {
         $this->change($actor, $member, function (User $actor, User $member) use ($phone): void {

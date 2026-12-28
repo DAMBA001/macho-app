@@ -32,7 +32,7 @@ class InvitationAcceptanceController extends Controller
             return response()->view('staff.accept-invitation', [
                 'invitation' => $invitation,
                 'token' => $token,
-                'workspace' => $account->brand_name ?: $account->company_name,
+                'workspace' => $account->displayName(),
                 'timezone' => $account->timezone ?: 'UTC',
             ]);
         });

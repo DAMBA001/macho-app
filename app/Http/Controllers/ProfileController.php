@@ -6,6 +6,7 @@ use App\Http\Requests\ProfileUpdateRequest;
 use App\Services\Security\PasswordConfirmation;
 use App\Services\Security\PlatformMail;
 use App\Services\Security\SecurityAudit;
+use App\Services\Staff\StaffMemberService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -18,10 +19,11 @@ class ProfileController extends Controller
     /**
      * Display the user's profile form.
      */
-    public function edit(Request $request): View
+    public function edit(Request $request, StaffMemberService $staff): View
     {
         return view('profile.edit', [
             'user' => $request->user(),
+            'lastOwner' => $staff->isLastActiveOwner($request->user()),
         ]);
     }
 
@@ -58,7 +60,7 @@ class ProfileController extends Controller
     /**
      * Delete the user's account.
      */
-    public function destroy(Request $request): RedirectResponse
+    public function destroy(Request $request, StaffMemberService $staff): RedirectResponse
     {
         $request->validateWithBag('userDeletion', [
             'password' => ['required', 'current_password'],
@@ -66,9 +68,7 @@ class ProfileController extends Controller
 
         $user = $request->user();
 
-        Auth::logout();
-
-        $user->delete();
+        $staff->deleteOwnAccount($user, fn () => Auth::logout());
 
         $request->session()->invalidate();
         $request->session()->regenerateToken();

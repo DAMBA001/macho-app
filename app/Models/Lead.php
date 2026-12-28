@@ -48,7 +48,7 @@ class Lead extends Model
 
     public function package(): BelongsTo
     {
-        return $this->belongsTo(Package::class, 'package_id');
+        return $this->belongsTo(Package::class, 'package_id')->withTrashed();
     }
 
     public function subscriber(): BelongsTo

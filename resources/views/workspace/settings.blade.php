@@ -116,7 +116,7 @@
                             <label for="currency" class="macho-form-label">Currency</label>
                             @if ($currencyLocked)
                                 <input id="currency" type="text" value="{{ $account->currency }}" disabled class="{{ $field }} !bg-slate-100 text-slate-500">
-                                <p class="macho-form-help">Currency is locked because this workspace has packages or payments.</p>
+                                <p class="macho-form-help">Currency is locked because this workspace has packages or billing records.</p>
                             @else
                                 <select id="currency" name="currency" required class="{{ $field }}">
                                     @foreach ($currencies as $currency)

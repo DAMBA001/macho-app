@@ -8,5 +8,6 @@ Route::post('/v1/mikrotik/{mikrotikDevice}/snapshots', [MikrotikPushSnapshotCont
     ->name('api.mikrotik.snapshots.store');
 
 require __DIR__.'/public/api-callbacks.php';
+require __DIR__.'/public/api-messaging.php';
 require __DIR__.'/public/api-developer.php';
 require __DIR__.'/public/api-network.php';

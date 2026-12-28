@@ -28,6 +28,10 @@ class NetworkAssetRemoval
                 return 'Remove the managed router connections on this site before deleting it.';
             }
 
+            if ($this->limitsPackage($deviceIds)) {
+                return 'Change the router limits of packages that are only available on this site before deleting it.';
+            }
+
             $site->delete();
 
             return null;
@@ -52,10 +56,40 @@ class NetworkAssetRemoval
                 return 'Remove the managed router connection before deleting this gateway.';
             }
 
+            if ($this->limitsPackage([$device->id])) {
+                return 'Change the router limits of packages that are only available on this gateway before deleting it.';
+            }
+
             $device->delete();
 
             return null;
         });
+    }
+
+    /** Whether deleting these routers would lift a package's router limit. */
+    public function limitsPackage(array $deviceIds): bool
+    {
+        if ($deviceIds === []) {
+            return false;
+        }
+
+        $packageIds = DB::table('package_routers')
+            ->join('packages', 'packages.id', '=', 'package_routers.package_id')
+            ->whereNull('packages.deleted_at')
+            ->whereIn('package_routers.mikrotik_device_id', $deviceIds)
+            ->pluck('package_routers.package_id')
+            ->unique();
+
+        if ($packageIds->isEmpty()) {
+            return false;
+        }
+
+        $remaining = DB::table('package_routers')
+            ->whereIn('package_id', $packageIds)
+            ->whereNotIn('mikrotik_device_id', $deviceIds)
+            ->pluck('package_id');
+
+        return $packageIds->diff($remaining)->isNotEmpty();
     }
 
     private function hasRouterConnection(array $deviceIds): bool

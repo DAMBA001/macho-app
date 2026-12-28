@@ -18,7 +18,8 @@ class StaffPhone
         }
 
         $digits = preg_replace('/\D/', '', $phone);
-        $code = config('staff.dialing_codes.'.strtoupper((string) $countryCode));
+        $country = strtoupper((string) $countryCode);
+        $code = config('staff.dialing_codes.'.$country) ?? config('workspace.countries.'.$country.'.dial');
 
         if (str_starts_with($phone, '+')) {
             $number = $digits;

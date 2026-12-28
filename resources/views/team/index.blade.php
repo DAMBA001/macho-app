@@ -26,7 +26,7 @@
                 <div class="p-6">
                     <h3 class="text-lg font-black text-slate-950">Add Team Member</h3>
 
-                    <form method="POST" action="{{ route('team.store') }}" class="mt-5 grid grid-cols-1 md:grid-cols-5 gap-4">
+                    <form method="POST" action="{{ route('team.store') }}" class="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
                         @csrf
 
                         <div>
@@ -71,9 +71,9 @@
                             @enderror
                         </div>
 
-                        <div class="flex items-end">
+                        <div class="flex sm:col-span-2 sm:justify-end">
                             <button type="submit"
-                                    class="macho-primary-action w-full">
+                                    class="macho-primary-action w-full sm:w-auto">
                                 Add Member
                             </button>
                         </div>
@@ -88,81 +88,63 @@
                 <div class="p-6">
                     <h3 class="text-lg font-black text-slate-950">Current Team</h3>
 
-                    <div class="macho-table mt-4 overflow-x-auto">
-                        <table class="w-full whitespace-nowrap text-sm">
-                            <thead>
-                            <tr class="border-b">
-                                <th class="text-left py-3">Name</th>
-                                <th class="text-left py-3">Contact</th>
-                                <th class="text-left py-3">Role</th>
-                                <th class="text-left py-3">Status</th>
-                                <th class="text-left py-3">Last Login</th>
-                                <th class="py-3 !text-right">Actions</th>
-                            </tr>
-                            </thead>
-
-                            <tbody>
-                            @foreach ($members as $member)
-                                <tr class="border-b">
-                                    <td class="py-3 font-semibold text-gray-900">{{ $member->name }}</td>
-                                    <td class="py-3">
-                                        {{ $member->email }}
-                                        <span class="block text-xs text-gray-500">{{ $member->phone ?: 'No phone' }}</span>
-                                    </td>
-                                    <td class="py-3">
+                    <ul class="mt-4 divide-y divide-slate-200 rounded-2xl border border-slate-200">
+                        @foreach ($members as $member)
+                            <li class="flex flex-col gap-4 p-4 xl:flex-row xl:items-center xl:justify-between">
+                                <div class="min-w-0 flex-1">
+                                    <div class="flex flex-wrap items-center gap-2">
+                                        <p class="break-words font-semibold text-gray-900">{{ $member->name }}</p>
                                         <x-ui.role-badge :role="$member->role" class="whitespace-nowrap" />
-                                    </td>
-                                    <td class="py-3">
                                         <x-ui.status-badge :status="$member->isActiveStaff() ? 'active' : 'inactive'" />
-                                    </td>
-                                    <td class="py-3">
-                                        {{ $member->last_login_at?->diffForHumans() ?? 'Never' }}
-                                        <span class="block text-xs text-gray-500">Added {{ $member->created_at?->copy()->setTimezone($timezone)->format('Y-m-d') }}</span>
-                                    </td>
-                                    <td class="py-3">
-                                        @if ($permissions->canChangeTeamMember(auth()->user(), $member))
-                                            <div class="flex items-center justify-end gap-2">
-                                                <a href="{{ route('team.members.show', $member) }}"
-                                                   class="macho-secondary-action px-3 py-2 text-xs"
-                                                   aria-label="Manage {{ $member->name }}">Manage</a>
+                                    </div>
+                                    <p class="mt-1 break-all text-sm text-slate-700">{{ $member->email }}</p>
+                                    <p class="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-gray-500">
+                                        <span>{{ $member->phone ?: 'No phone' }}</span>
+                                        <span>Last login: {{ $member->last_login_at?->diffForHumans() ?? 'Never' }}</span>
+                                        <span>Added {{ $member->created_at?->copy()->setTimezone($timezone)->format('Y-m-d') }}</span>
+                                    </p>
+                                </div>
 
-                                                <form method="POST" action="{{ route('team.update', $member) }}" class="flex gap-2">
-                                                    @csrf
-                                                    @method('PATCH')
+                                @if ($permissions->canChangeTeamMember(auth()->user(), $member))
+                                    <div class="flex flex-wrap items-center gap-2 xl:shrink-0">
+                                        <a href="{{ route('team.members.show', $member) }}"
+                                           class="macho-secondary-action px-3 py-2 text-xs"
+                                           aria-label="Manage {{ $member->name }}">Manage</a>
 
-                                                    <select name="role" class="w-32 shrink-0 border-gray-300 rounded-md text-xs">
-                                                        @foreach ($roles as $role)
-                                                            <option value="{{ $role->value }}" @selected($member->role === $role->value)>
-                                                                {{ ucfirst($role->value) }}
-                                                            </option>
-                                                        @endforeach
-                                                    </select>
+                                        <form method="POST" action="{{ route('team.update', $member) }}" class="flex items-center gap-2">
+                                            @csrf
+                                            @method('PATCH')
 
-                                                    <button type="submit"
-                                                            class="macho-secondary-action px-3 py-2 text-xs">
-                                                        Update
-                                                    </button>
-                                                </form>
+                                            <select name="role" aria-label="Role for {{ $member->name }}" class="w-36 shrink-0 border-gray-300 rounded-md text-xs">
+                                                @foreach ($roles as $role)
+                                                    <option value="{{ $role->value }}" @selected($member->role === $role->value)>
+                                                        {{ ucfirst($role->value) }}
+                                                    </option>
+                                                @endforeach
+                                            </select>
 
-                                                <form method="POST" action="{{ route('team.destroy', $member) }}">
-                                                    @csrf
-                                                    @method('DELETE')
+                                            <button type="submit"
+                                                    class="macho-secondary-action px-3 py-2 text-xs">
+                                                Update
+                                            </button>
+                                        </form>
 
-                                                    <button type="submit"
-                                                            class="rounded-lg bg-red-100 px-3 py-2 text-xs font-bold text-red-800 hover:bg-red-200">
-                                                        Remove
-                                                    </button>
-                                                </form>
-                                            </div>
-                                        @else
-                                            <span class="text-xs text-gray-500">Protected</span>
-                                        @endif
-                                    </td>
-                                </tr>
-                            @endforeach
-                            </tbody>
-                        </table>
-                    </div>
+                                        <form method="POST" action="{{ route('team.destroy', $member) }}">
+                                            @csrf
+                                            @method('DELETE')
+
+                                            <button type="submit"
+                                                    class="rounded-lg bg-red-100 px-3 py-2 text-xs font-bold text-red-800 hover:bg-red-200">
+                                                Remove
+                                            </button>
+                                        </form>
+                                    </div>
+                                @else
+                                    <span class="text-xs text-gray-500">Protected</span>
+                                @endif
+                            </li>
+                        @endforeach
+                    </ul>
                 </div>
             </div>
             <div class="macho-card overflow-hidden">

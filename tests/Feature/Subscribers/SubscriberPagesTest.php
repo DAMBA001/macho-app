@@ -28,6 +28,37 @@ class SubscriberPagesTest extends TestCase
         $this->owner = $this->member($this->account);
     }
 
+    public function test_archived_packages_stay_available_to_existing_subscribers(): void
+    {
+        $package = $this->package(['name' => 'Legacy Plan']);
+        $subscriber = $this->subscriber(['package_id' => $package->id]);
+        $tenant = app(TenantContext::class);
+        $payment = $tenant->runAs($this->account, fn () => \App\Models\Payment::factory()->create(['package_id' => $package->id]));
+        $invoice = $tenant->runAs($this->account, fn () => \App\Models\Invoice::factory()->create(['package_id' => $package->id]));
+
+        $this->actingAs($this->owner)->delete(route('packages.destroy', $package))->assertRedirect();
+
+        $this->get(route('subscribers.index'))->assertOk()->assertSee('Legacy Plan (archived)');
+        $this->get(route('subscribers.show', $subscriber))->assertOk()->assertSee('Legacy Plan (archived)');
+        $this->get(route('subscribers.edit', $subscriber))->assertOk()
+            ->assertViewHas('packageOptions', fn (array $options) => $options[0]['id'] === (string) $package->id);
+
+        $this->put(route('subscribers.update', $subscriber), [
+            'type' => 'pppoe', 'name' => 'Renamed', 'username' => $subscriber->username, 'package_id' => $package->id,
+        ])->assertSessionHasNoErrors();
+
+        $tenant->runAs($this->account, function () use ($subscriber, $package, $payment, $invoice) {
+            $fresh = $subscriber->fresh();
+            $this->assertSame($package->id, $fresh->package->id);
+            $this->assertSame($package->id, $payment->fresh()->package->id);
+            $this->assertSame($package->id, $invoice->fresh()->package->id);
+
+            $extension = app(\App\Contracts\SubscriberService::class)
+                ->renew($fresh, $fresh->package, \App\Enums\ServiceExtensionReason::Manual);
+            $this->assertSame($package->id, $extension->fresh()->package->id);
+        });
+    }
+
     private function subscriber(array $attributes = [], ?Account $account = null): Subscriber
     {
         return app(TenantContext::class)->runAs($account ?? $this->account, fn () => Subscriber::factory()->create($attributes));

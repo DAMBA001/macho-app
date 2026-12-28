@@ -9,7 +9,8 @@ return [
 
     /*
      * Dialing codes used to turn local phone numbers into E.164,
-     * keyed by the account's country_code.
+     * keyed by the account's country_code. Other countries use the
+     * dialing code in config/workspace.php.
      */
     'dialing_codes' => [
         'UG' => '256',

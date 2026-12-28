@@ -37,6 +37,17 @@ class RouterPagesTest extends TestCase
             ->assertSee('Configure services');
     }
 
+    public function test_the_only_router_of_a_package_is_kept(): void
+    {
+        [$owner, $account, , $router] = $this->isp();
+        $this->tenant($account);
+        $this->connect($router);
+        \App\Models\Package::factory()->create()->routers()->attach($router->id);
+
+        $this->actingAs($owner)->delete(route('routers.destroy', $router))->assertSessionHas('error');
+        $this->assertDatabaseHas('router_connections', ['mikrotik_device_id' => $router->id]);
+    }
+
     public function test_secrets_are_never_rendered(): void
     {
         [$owner, $account, , $router] = $this->isp();

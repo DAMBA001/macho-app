@@ -83,11 +83,11 @@
             <x-ui.table-shell :title="$subscribers->total().' '.\Illuminate\Support\Str::plural('subscriber', $subscribers->total())" :subtitle="'Times shown in '.$timezone">
                 @if ($subscribers->isEmpty())
                     @if ($filtered)
-                        <x-ui.empty-state title="No matching subscribers" message="Try a different search or clear the filters." action="Clear filters" :href="route('subscribers.index')" />
+                        <x-ui.empty-state label="Subscribers" title="No matching subscribers" message="Try a different search or clear the filters." action="Clear filters" :href="route('subscribers.index')" />
                     @elseif (auth()->user()->can('subscribers.create'))
-                        <x-ui.empty-state title="No subscribers yet" message="Add your first PPPoE or Hotspot customer." action="Add subscriber" :href="route('subscribers.create')" />
+                        <x-ui.empty-state label="Subscribers" title="No subscribers yet" message="Add your first PPPoE or Hotspot customer." action="Add subscriber" :href="route('subscribers.create')" />
                     @else
-                        <x-ui.empty-state title="No subscribers yet" message="Subscribers added by your team will appear here." />
+                        <x-ui.empty-state label="Subscribers" title="No subscribers yet" message="Subscribers added by your team will appear here." />
                     @endif
                 @else
                     <div class="macho-table">
@@ -112,7 +112,7 @@
                                         </td>
                                         <td class="whitespace-nowrap"><span class="font-mono text-xs">{{ $subscriber->account_number }}</span></td>
                                         <td class="whitespace-nowrap">{{ $typeLabel($subscriber->type) }}</td>
-                                        <td>{{ $subscriber->package?->name ?? '—' }}</td>
+                                        <td>{{ $subscriber->package ? $subscriber->package->name.($subscriber->package->trashed() ? ' (archived)' : '') : '—' }}</td>
                                         <td>{{ $subscriber->router?->name ?? '—' }}</td>
                                         <td class="whitespace-nowrap">@include('subscribers.partials.status')</td>
                                         <td class="whitespace-nowrap">{{ $subscriber->expires_at?->setTimezone($timezone)->format('j M Y, H:i') ?? 'No expiry' }}</td>

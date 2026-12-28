@@ -14,7 +14,9 @@ use App\Providers\Modules\OperationsServiceProvider;
 use App\Providers\Modules\PackagesServiceProvider;
 use App\Providers\Modules\PaymentsServiceProvider;
 use App\Providers\Modules\PortalServiceProvider;
+use App\Providers\Modules\RadiusServiceProvider;
 use App\Providers\Modules\ReportingServiceProvider;
+use App\Providers\Modules\SessionsServiceProvider;
 use App\Providers\Modules\StaffServiceProvider;
 use App\Providers\Modules\SubscribersServiceProvider;
 use App\Providers\Modules\WorkspaceServiceProvider;
@@ -29,6 +31,8 @@ return [
     PackagesServiceProvider::class,
     SubscribersServiceProvider::class,
     NetworkServiceProvider::class,
+    RadiusServiceProvider::class,
+    SessionsServiceProvider::class,
     PaymentsServiceProvider::class,
     MessagingServiceProvider::class,
     InvoicingServiceProvider::class,

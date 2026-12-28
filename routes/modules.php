@@ -10,6 +10,7 @@ Route::middleware(['auth', 'verified', EnsureActiveSubscription::class])->group(
     require __DIR__.'/modules/packages.php';
     require __DIR__.'/modules/subscribers.php';
     require __DIR__.'/modules/network.php';
+    require __DIR__.'/modules/sessions.php';
     require __DIR__.'/modules/payments.php';
     require __DIR__.'/modules/messaging.php';
     require __DIR__.'/modules/invoicing.php';

@@ -25,7 +25,7 @@
 
             <x-ui.table-shell title="Your routers" subtitle="Open a router to connect it or manage its services.">
                 @if ($routers->isEmpty())
-                    <x-ui.empty-state title="No routers yet" message="Add a MikroTik router to start connecting subscribers." />
+                    <x-ui.empty-state label="Routers" title="No routers yet" message="Add a MikroTik router to start connecting subscribers." />
                 @else
                     <div class="macho-table overflow-x-auto">
                         <table class="w-full text-sm">

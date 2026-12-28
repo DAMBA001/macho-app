@@ -42,14 +42,16 @@ Unknown roles and inactive users have no permissions. `RolePermissionService` ap
 | Contract | Owner module |
 | --- | --- |
 | `AuditLogger`, `SequenceGenerator` | Foundation (implemented) |
-| `SubscriberService` | Subscribers |
-| `RouterProvisioner`, `RouterClient`, `AccessAuthorizer`, `SessionAccounting`, `SessionController` | Network |
+| `SubscriberService` | Subscribers (implemented) |
+| `RouterProvisioner`, `RouterClient` | Network (implemented) |
+| `AccessAuthorizer`, `SessionAccounting` | Radius |
+| `SessionController` | Sessions |
 | `PaymentService`, `PaymentGateway`, `Ledger` | Payments |
 | `Messenger`, `MessageGateway` | Messaging |
 | `InvoiceService` | Invoicing |
 | `VoucherService` | Hotspot |
 
-Bind implementations in `app/Providers/Modules/<Module>ServiceProvider.php`. Register gateway adapters in `config/billing.php`. Until an owner lands its implementation, other modules should mock the contract in tests.
+Bind implementations in `app/Providers/Modules/<Module>ServiceProvider.php`. Register gateway adapters from the owning module's service provider by merging into `billing.payment_gateways` or `billing.message_gateways`. Until an owner lands its implementation, other modules should mock the contract in tests.
 
 Inputs and outputs are the readonly classes in `app/Data`.
 
@@ -84,7 +86,8 @@ Events in `app/Events` are dispatched after the database transaction commits.
 | `routes/public/portal.php` | Customer portal |
 | `routes/public/network.php` | Router setup script download |
 | `routes/public/staff.php` | Staff invitation acceptance |
-| `routes/public/api-callbacks.php` | Payment and messaging callbacks |
+| `routes/public/api-callbacks.php` | Payment callbacks |
+| `routes/public/api-messaging.php` | Messaging callbacks |
 | `routes/public/api-network.php` | RADIUS bridge endpoints |
 | `routes/public/api-developer.php` | Public REST API |
 
@@ -93,6 +96,12 @@ Put controllers in `app/Http/Controllers/<Module>/`, services in `app/Services/<
 Protect sensitive actions with the `reconfirm` middleware. See `docs/ACCOUNT_SECURITY.md`.
 
 Record audit entries for new module actions with `AuditLogger`.
+
+## Packages
+
+Archived packages are soft-deleted. Relations from subscribers, service extensions, payments, invoices, vouchers and leads include archived packages, so existing records keep resolving them. New sales should offer only unarchived packages and respect `live`, `hidden` and `off`.
+
+Speeds are kbps with 1 Mbps = 1000 kbps. Data volumes use decimal units, so 1 GB = 1,000,000,000 bytes.
 
 ## Queues
 

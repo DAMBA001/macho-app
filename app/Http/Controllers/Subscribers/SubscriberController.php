@@ -191,7 +191,7 @@ class SubscriberController extends Controller
 
         $options = $packages->map(fn (Package $package) => [
             'id' => (string) $package->id,
-            'label' => $package->name.' · '.$package->price()->format().' / '.$package->duration_value.' '.Str::plural($package->duration_unit->value, $package->duration_value),
+            'label' => $package->name.($package->trashed() ? ' (archived)' : '').' · '.$package->price()->format().' / '.$package->duration_value.' '.Str::plural($package->duration_unit->value, $package->duration_value),
             'types' => $this->packages->isAssignable($package) ? $this->packages->supportedTypes($package) : [],
             'routers' => $package->routers->map(fn (MikrotikDevice $router) => (string) $router->id)->values()->all(),
         ])->all();

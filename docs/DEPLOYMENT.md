@@ -110,7 +110,7 @@ php artisan config:cache
 Router scans run on the `network` queue. If `QUEUE_CONNECTION=database`, run a queue worker that listens to it:
 
 ```bash
-php artisan queue:work --queue=network,default --tries=3
+php artisan queue:work --queue=payments,network,messaging,default --tries=3
 ```
 
 Routers must use a public address and an allowed SSH port. Set `MIKROTIK_ALLOWED_NETWORKS` to open a management VPN range and `MIKROTIK_ALLOWED_PORTS` to change the allowed ports. The first successful connection pins the router's SSH host key. If a router is replaced, clear the pin with `php artisan macho:reset-ssh-host-key {id}`.

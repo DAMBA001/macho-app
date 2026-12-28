@@ -143,6 +143,10 @@ class RouterController extends Controller
             return back()->with('error', 'Move the subscribers on this router before deleting it.');
         }
 
+        if ($removal->limitsPackage([$router->id])) {
+            return back()->with('error', 'Change the router limits of packages that are only available on this router before deleting it.');
+        }
+
         try {
             if ($router->routerConnection !== null) {
                 $provisioner->release($router->routerConnection);

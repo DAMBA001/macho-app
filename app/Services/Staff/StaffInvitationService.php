@@ -209,7 +209,7 @@ class StaffInvitationService
     private function deliver(StaffInvitation $invitation, User $actor, string $token): bool
     {
         $account = $this->tenant->account();
-        $workspace = $this->plain($account->brand_name ?: $account->company_name);
+        $workspace = $this->plain($account->displayName());
         $inviter = $this->plain($actor->name);
         $hours = (int) config('staff.invitations.expires_hours');
 

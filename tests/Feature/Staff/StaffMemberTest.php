@@ -18,6 +18,34 @@ class StaffMemberTest extends TestCase
 {
     use CreatesStaff, RefreshDatabase;
 
+    public function test_last_active_owner_cannot_delete_their_own_account(): void
+    {
+        [$owner, $account] = $this->workspace();
+        $other = $this->staff($account, 'owner');
+        $other->forceFill(['is_active' => false])->save();
+
+        $this->actingAs($owner)->get(route('profile.edit'))->assertOk()->assertSee('You are the last active owner');
+        $this->from(route('profile.edit'))->delete(route('profile.destroy'), ['password' => 'password'])
+            ->assertRedirect(route('profile.edit'))
+            ->assertSessionHasErrorsIn('userDeletion', 'password');
+        $this->assertAuthenticatedAs($owner);
+        $this->assertNotNull($owner->fresh());
+
+        $other->forceFill(['is_active' => true])->save();
+        $this->delete(route('profile.destroy'), ['password' => 'password'])->assertRedirect('/');
+        $this->assertNull($owner->fresh());
+        $this->assertSame($other->id, (int) $account->fresh()->owner_user_id);
+    }
+
+    public function test_staff_phones_accept_every_workspace_country(): void
+    {
+        $phones = app(\App\Services\Staff\StaffPhone::class);
+
+        foreach (config('workspace.countries') as $code => $country) {
+            $this->assertSame('+'.$country['dial'].'701234567', $phones->normalize('0701234567', $code), $code);
+        }
+    }
+
     public function test_phone_is_saved_in_e164_and_audited(): void
     {
         [$owner, $account] = $this->workspace();

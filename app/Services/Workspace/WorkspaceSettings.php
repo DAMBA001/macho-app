@@ -54,9 +54,14 @@ class WorkspaceSettings
 
     public function currencyLocked(Account $account): bool
     {
-        // Archived packages still hold amounts in this currency.
-        return DB::table('packages')->where('account_id', $account->id)->exists()
-            || DB::table('payments')->where('account_id', $account->id)->exists();
+        // Archived packages and other billing records still hold amounts in this currency.
+        foreach (['packages', 'payments', 'invoices', 'ledger_entries', 'expenses'] as $table) {
+            if (DB::table($table)->where('account_id', $account->id)->exists()) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -76,7 +81,7 @@ class WorkspaceSettings
 
                 if ($currency !== $account->currency && $this->currencyLocked($account)) {
                     throw ValidationException::withMessages([
-                        'currency' => 'Currency cannot change once packages or payments exist.',
+                        'currency' => 'Currency cannot change once packages or billing records exist.',
                     ]);
                 }
 
