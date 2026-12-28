@@ -39,4 +39,33 @@ class ApiToken extends Model
     {
         return $this->belongsTo(User::class, 'user_id');
     }
+
+    public function isRevoked(): bool
+    {
+        return $this->revoked_at !== null;
+    }
+
+    public function isExpired(): bool
+    {
+        return $this->expires_at !== null && $this->expires_at->lessThanOrEqualTo(now());
+    }
+
+    public function isUsable(): bool
+    {
+        return ! $this->isRevoked() && ! $this->isExpired();
+    }
+
+    public function status(): string
+    {
+        return match (true) {
+            $this->isRevoked() => 'revoked',
+            $this->isExpired() => 'expired',
+            default => 'active',
+        };
+    }
+
+    public function hasAbility(string $ability): bool
+    {
+        return in_array($ability, (array) $this->abilities, true);
+    }
 }

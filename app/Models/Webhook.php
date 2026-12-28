@@ -40,4 +40,14 @@ class Webhook extends Model
     {
         return $this->hasMany(WebhookDelivery::class, 'webhook_id');
     }
+
+    public function listensTo(string $event): bool
+    {
+        return in_array($event, (array) $this->events, true);
+    }
+
+    public function host(): string
+    {
+        return (string) parse_url((string) $this->url, PHP_URL_HOST);
+    }
 }
