@@ -176,7 +176,7 @@
                 <div class="p-6">
                     <h3 class="text-lg font-bold text-gray-900">Feature comparison</h3>
 
-                    <div class="mt-4 overflow-x-auto">
+                    <div class="macho-table macho-table-stacked macho-table-matrix mt-4">
                         <table class="min-w-full text-sm">
                             <thead>
                             <tr class="border-b">
@@ -188,45 +188,45 @@
                             </thead>
                             <tbody>
                             <tr class="border-b">
-                                <td class="py-3 pr-6 text-gray-500">Site limit</td>
+                                <td data-label="Feature" class="py-3 pr-6 text-gray-500">Site limit</td>
                                 @foreach ($plans as $plan)
-                                    <td class="py-3 pr-6 font-semibold">{{ $plan->max_sites }}</td>
+                                    <td data-label="{{ $plan->name }}" class="py-3 pr-6 font-semibold">{{ $plan->max_sites }}</td>
                                 @endforeach
                             </tr>
                             <tr class="border-b">
-                                <td class="py-3 pr-6 text-gray-500">MikroTik gateway limit</td>
+                                <td data-label="Feature" class="py-3 pr-6 text-gray-500">MikroTik gateway limit</td>
                                 @foreach ($plans as $plan)
-                                    <td class="py-3 pr-6 font-semibold">{{ $plan->max_mikrotiks }}</td>
+                                    <td data-label="{{ $plan->name }}" class="py-3 pr-6 font-semibold">{{ $plan->max_mikrotiks }}</td>
                                 @endforeach
                             </tr>
                             <tr class="border-b">
-                                <td class="py-3 pr-6 text-gray-500">AP limit</td>
+                                <td data-label="Feature" class="py-3 pr-6 text-gray-500">AP limit</td>
                                 @foreach ($plans as $plan)
-                                    <td class="py-3 pr-6 font-semibold">{{ $plan->max_aps }}</td>
+                                    <td data-label="{{ $plan->name }}" class="py-3 pr-6 font-semibold">{{ $plan->max_aps }}</td>
                                 @endforeach
                             </tr>
                             <tr class="border-b">
-                                <td class="py-3 pr-6 text-gray-500">Continuous monitoring</td>
+                                <td data-label="Feature" class="py-3 pr-6 text-gray-500">Continuous monitoring</td>
                                 @foreach ($plans as $plan)
-                                    <td class="py-3 pr-6 font-semibold">{{ $plan->supports_continuous_monitoring ? 'Yes' : 'No' }}</td>
+                                    <td data-label="{{ $plan->name }}" class="py-3 pr-6 font-semibold">{{ $plan->supports_continuous_monitoring ? 'Yes' : 'No' }}</td>
                                 @endforeach
                             </tr>
                             <tr class="border-b">
-                                <td class="py-3 pr-6 text-gray-500">Alerts</td>
+                                <td data-label="Feature" class="py-3 pr-6 text-gray-500">Alerts</td>
                                 @foreach ($plans as $plan)
-                                    <td class="py-3 pr-6 font-semibold">{{ $plan->supports_alerts ? 'Yes' : 'No' }}</td>
+                                    <td data-label="{{ $plan->name }}" class="py-3 pr-6 font-semibold">{{ $plan->supports_alerts ? 'Yes' : 'No' }}</td>
                                 @endforeach
                             </tr>
                             <tr>
-                                <td class="py-3 pr-6 text-gray-500">Reports</td>
+                                <td data-label="Feature" class="py-3 pr-6 text-gray-500">Reports</td>
                                 @foreach ($plans as $plan)
-                                    <td class="py-3 pr-6 font-semibold">{{ $plan->supports_reports ? 'Yes' : 'No' }}</td>
+                                    <td data-label="{{ $plan->name }}" class="py-3 pr-6 font-semibold">{{ $plan->supports_reports ? 'Yes' : 'No' }}</td>
                                 @endforeach
                             </tr>
                             <tr>
-                                <td class="py-3 pr-6 text-gray-500">Payment status</td>
+                                <td data-label="Feature" class="py-3 pr-6 text-gray-500">Payment status</td>
                                 @foreach ($plans as $plan)
-                                    <td class="py-3 pr-6 font-semibold">Coming later</td>
+                                    <td data-label="{{ $plan->name }}" class="py-3 pr-6 font-semibold">Coming later</td>
                                 @endforeach
                             </tr>
                             </tbody>

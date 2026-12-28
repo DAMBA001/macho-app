@@ -70,8 +70,8 @@
                         <x-ui.empty-state label="Messages" title="No messages yet" message="Payment receipts, voucher notices and expiry messages will appear here." action="Review templates" :href="route('messages.templates.index')" />
                     @endif
                 @else
-                    <div class="macho-table">
-                        <table class="w-full" style="min-width: 52rem">
+                    <div class="macho-table macho-table-stacked">
+                        <table class="w-full">
                             <thead>
                                 <tr>
                                     <th>Recipient</th>
@@ -84,14 +84,14 @@
                             <tbody>
                                 @foreach ($messages as $message)
                                     <tr>
-                                        <td class="whitespace-nowrap">
+                                        <td data-label="Recipient" class="whitespace-nowrap">
                                             <a href="{{ route('messages.show', $message) }}" class="macho-inline-link">{{ $message->subscriber?->name ?? $message->recipient }}</a>
                                             @if ($message->subscriber)
                                                 <div class="text-xs text-slate-500">{{ $message->recipient }}</div>
                                             @endif
                                         </td>
-                                        <td class="whitespace-nowrap">{{ $message->eventLabel() }}</td>
-                                        <td class="max-w-md">
+                                        <td data-label="Type" class="whitespace-nowrap">{{ $message->eventLabel() }}</td>
+                                        <td data-label="Message" class="max-w-md">
                                             @php $hidden = $message->hiddenReason(auth()->user()); @endphp
                                             @if ($hidden === 'credentials')
                                                 <span class="text-slate-500">Hidden credentials</span>
@@ -104,8 +104,8 @@
                                                 <div class="text-xs text-red-700">{{ $message->error }}</div>
                                             @endif
                                         </td>
-                                        <td>@include('messaging.partials.status')</td>
-                                        <td class="whitespace-nowrap">{{ $message->created_at?->setTimezone($timezone)->format('j M Y, H:i') }}</td>
+                                        <td data-label="Status">@include('messaging.partials.status')</td>
+                                        <td data-label="Created" class="whitespace-nowrap">{{ $message->created_at?->setTimezone($timezone)->format('j M Y, H:i') }}</td>
                                     </tr>
                                 @endforeach
                             </tbody>

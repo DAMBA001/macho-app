@@ -157,8 +157,8 @@
                                 <x-ui.empty-state label="Payments" title="No payments yet" message="Customer payments will appear here." />
                             @endif
                         @else
-                            <div class="macho-table">
-                                <table class="w-full" style="min-width: 52rem">
+                            <div class="macho-table macho-table-stacked">
+                                <table class="w-full">
                                     <thead>
                                         <tr>
                                             <th>Payment</th>
@@ -173,12 +173,12 @@
                                     <tbody>
                                         @foreach ($payments as $payment)
                                             <tr>
-                                                <td>
+                                                <td data-label="Payment">
                                                     <a href="{{ route('payments.show', $payment) }}" class="macho-inline-link font-semibold">{{ $payment->receipt_number ?? '#'.$payment->id }}</a>
                                                     <div class="font-mono text-xs text-slate-500">{{ \Illuminate\Support\Str::limit($payment->reference, 8, '') }}</div>
                                                     <div class="mt-1 sm:hidden">@include('payments.partials.status')</div>
                                                 </td>
-                                                <td>
+                                                <td data-label="Subscriber">
                                                     @if ($payment->subscriber)
                                                         {{ $payment->subscriber->name }}
                                                         <div class="text-xs text-slate-500">{{ $payment->subscriber->account_number }}</div>
@@ -189,21 +189,21 @@
                                                         @endif
                                                     @endif
                                                 </td>
-                                                <td class="whitespace-nowrap font-semibold">{{ $payment->amount()->format() }}</td>
-                                                <td>
+                                                <td data-label="Amount" class="whitespace-nowrap font-semibold">{{ $payment->amount()->format() }}</td>
+                                                <td data-label="Method">
                                                     {{ $label($payment->method) }}
                                                     @if ($payment->payer_phone)
                                                         <div class="whitespace-nowrap text-xs text-slate-500">{{ $payment->payer_phone }}</div>
                                                     @endif
                                                 </td>
-                                                <td>
+                                                <td data-label="Purpose">
                                                     {{ $label($payment->purpose) }}
                                                     @if ($payment->package)
                                                         <div class="text-xs text-slate-500">{{ $payment->package->name }}{{ $payment->package->trashed() ? ' (archived)' : '' }}</div>
                                                     @endif
                                                 </td>
-                                                <td class="whitespace-nowrap">@include('payments.partials.status')</td>
-                                                <td class="whitespace-nowrap">{{ $payment->created_at?->setTimezone($timezone)->format('j M Y, H:i') }}</td>
+                                                <td data-label="Status" class="whitespace-nowrap">@include('payments.partials.status')</td>
+                                                <td data-label="Created" class="whitespace-nowrap">{{ $payment->created_at?->setTimezone($timezone)->format('j M Y, H:i') }}</td>
                                             </tr>
                                         @endforeach
                                     </tbody>

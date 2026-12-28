@@ -102,8 +102,8 @@
                         @if ($extensions->isEmpty())
                             <p class="text-sm text-slate-500">No expiry changes yet.</p>
                         @else
-                            <div class="macho-table">
-                                <table class="w-full" style="min-width: 0">
+                            <div class="macho-table macho-table-stacked">
+                                <table class="w-full">
                                     <thead>
                                         <tr>
                                             <th>When</th>
@@ -114,17 +114,17 @@
                                     <tbody>
                                         @foreach ($extensions as $extension)
                                             <tr>
-                                                <td class="sm:whitespace-nowrap">
+                                                <td data-label="When" class="sm:whitespace-nowrap">
                                                     {{ $when($extension->created_at) }}
                                                     <div class="text-xs text-slate-500">{{ $extension->user?->name ?? 'System' }}</div>
                                                 </td>
-                                                <td>
+                                                <td data-label="Change">
                                                     {{ ucfirst($extension->reason->value) }}
                                                     @if ($extension->note)
                                                         <div class="whitespace-normal text-xs text-slate-500">{{ $extension->note }}</div>
                                                     @endif
                                                 </td>
-                                                <td class="sm:whitespace-nowrap">{{ $when($extension->new_expires_at) }}</td>
+                                                <td data-label="New expiry" class="sm:whitespace-nowrap">{{ $when($extension->new_expires_at) }}</td>
                                             </tr>
                                         @endforeach
                                     </tbody>

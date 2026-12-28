@@ -123,17 +123,17 @@
             @if ($summary['count'] > 0)
                 <div class="grid gap-6 lg:grid-cols-2">
                     <x-ui.table-shell title="By category" :subtitle="$range" data-totals="category">
-                        <div class="macho-table">
-                            <table class="w-full" style="min-width: 0;">
+                        <div class="macho-table macho-table-stacked">
+                            <table class="w-full">
                                 <thead>
                                     <tr><th>Category</th><th class="text-right">Count</th><th class="text-right">Total</th></tr>
                                 </thead>
                                 <tbody>
                                     @foreach ($summary['categories'] as $row)
                                         <tr>
-                                            <td><a href="{{ $link(['category' => $row['category']]) }}" class="macho-inline-link">{{ OperationsWorkspace::label('expenses.categories', $row['category']) }}</a></td>
-                                            <td class="text-right">{{ number_format($row['count']) }}</td>
-                                            <td class="whitespace-nowrap text-right font-semibold">{{ $row['total']->format() }}</td>
+                                            <td data-label="Category"><a href="{{ $link(['category' => $row['category']]) }}" class="macho-inline-link">{{ OperationsWorkspace::label('expenses.categories', $row['category']) }}</a></td>
+                                            <td data-label="Count" class="text-right">{{ number_format($row['count']) }}</td>
+                                            <td data-label="Total" class="whitespace-nowrap text-right font-semibold">{{ $row['total']->format() }}</td>
                                         </tr>
                                     @endforeach
                                 </tbody>
@@ -143,17 +143,17 @@
 
                     <x-ui.table-shell :title="'By '.strtolower($periods[$period])"
                         :subtitle="count($summary['periods']) > count($shownPeriods) ? 'Latest '.count($shownPeriods).' of '.count($summary['periods']).' periods' : $range" data-totals="period">
-                        <div class="macho-table">
-                            <table class="w-full" style="min-width: 0;">
+                        <div class="macho-table macho-table-stacked">
+                            <table class="w-full">
                                 <thead>
                                     <tr><th>Period</th><th class="text-right">Count</th><th class="text-right">Total</th></tr>
                                 </thead>
                                 <tbody>
                                     @foreach ($shownPeriods as $row)
                                         <tr>
-                                            <td><a href="{{ $link(['from' => max($row['from'], $active['from'] ?? $row['from']), 'to' => min($row['to'], $active['to'] ?? $row['to'])]) }}" class="macho-inline-link">{{ $row['label'] }}</a></td>
-                                            <td class="text-right">{{ number_format($row['count']) }}</td>
-                                            <td class="whitespace-nowrap text-right font-semibold">{{ $row['total']->format() }}</td>
+                                            <td data-label="Period"><a href="{{ $link(['from' => max($row['from'], $active['from'] ?? $row['from']), 'to' => min($row['to'], $active['to'] ?? $row['to'])]) }}" class="macho-inline-link">{{ $row['label'] }}</a></td>
+                                            <td data-label="Count" class="text-right">{{ number_format($row['count']) }}</td>
+                                            <td data-label="Total" class="whitespace-nowrap text-right font-semibold">{{ $row['total']->format() }}</td>
                                         </tr>
                                     @endforeach
                                 </tbody>

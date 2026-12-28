@@ -172,7 +172,7 @@
 
             <div class="macho-card p-6">
                 <h3 class="font-black text-slate-950">Allowed Read-only Commands</h3>
-                <div class="macho-table mt-4 overflow-x-auto">
+                <div class="macho-table macho-table-stacked mt-4 overflow-x-auto">
                     <table class="min-w-full text-sm">
                         <thead>
                             <tr class="border-b text-left text-gray-500">
@@ -183,8 +183,8 @@
                         <tbody class="divide-y">
                             @foreach ($checks['allowed_commands'] as $key => $command)
                                 <tr>
-                                    <td class="py-3 pr-6 font-semibold text-gray-900">{{ str_replace('_', ' ', $key) }}</td>
-                                    <td class="py-3 font-mono text-gray-700">{{ $command }}</td>
+                                    <td data-label="Check" class="py-3 pr-6 font-semibold text-gray-900">{{ str_replace('_', ' ', $key) }}</td>
+                                    <td data-label="Command" class="py-3 font-mono text-gray-700">{{ $command }}</td>
                                 </tr>
                             @endforeach
                         </tbody>

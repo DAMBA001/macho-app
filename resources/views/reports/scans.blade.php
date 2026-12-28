@@ -16,7 +16,7 @@
     <div class="py-8">
         <div class="max-w-7xl mx-auto sm:px-6 lg:px-8">
             <div class="macho-card overflow-hidden">
-                <div class="macho-table overflow-x-auto">
+                <div class="macho-table macho-table-stacked overflow-x-auto">
                     <table class="min-w-full text-sm">
                         <thead class="bg-slate-50">
                         <tr class="border-b">
@@ -35,16 +35,16 @@
                         <tbody>
                         @forelse ($scanResults as $scanResult)
                             <tr class="border-b">
-                                <td class="py-3 font-semibold">#{{ $scanResult->id }}</td>
-                                <td class="py-3">{{ $scanResult->site?->name ?? 'N/A' }}</td>
-                                <td class="py-3">{{ $scanResult->mikrotikDevice?->name ?? 'N/A' }}</td>
-                                <td class="py-3">{{ $scanResult->scan_type }}</td>
-                                <td class="py-3"><x-ui.status-badge :status="$scanResult->scan_status" /></td>
-                                <td class="py-3">{{ $scanResult->detected_devices_count }}</td>
-                                <td class="py-3">{{ $scanResult->likely_aps_count }}</td>
-                                <td class="py-3">{{ $scanResult->fault_detections_count }}</td>
-                                <td class="py-3">{{ $scanResult->started_at?->format('Y-m-d H:i') ?? 'N/A' }}</td>
-                                <td class="py-3">{{ $scanResult->finished_at?->format('Y-m-d H:i') ?? 'N/A' }}</td>
+                                <td data-label="Scan ID" class="py-3 font-semibold">#{{ $scanResult->id }}</td>
+                                <td data-label="Site" class="py-3">{{ $scanResult->site?->name ?? 'N/A' }}</td>
+                                <td data-label="MikroTik" class="py-3">{{ $scanResult->mikrotikDevice?->name ?? 'N/A' }}</td>
+                                <td data-label="Type" class="py-3">{{ $scanResult->scan_type }}</td>
+                                <td data-label="Status" class="py-3"><x-ui.status-badge :status="$scanResult->scan_status" /></td>
+                                <td data-label="Devices" class="py-3">{{ $scanResult->detected_devices_count }}</td>
+                                <td data-label="Likely APs" class="py-3">{{ $scanResult->likely_aps_count }}</td>
+                                <td data-label="Faults" class="py-3">{{ $scanResult->fault_detections_count }}</td>
+                                <td data-label="Started" class="py-3">{{ $scanResult->started_at?->format('Y-m-d H:i') ?? 'N/A' }}</td>
+                                <td data-label="Finished" class="py-3">{{ $scanResult->finished_at?->format('Y-m-d H:i') ?? 'N/A' }}</td>
                             </tr>
                         @empty
                             <tr>

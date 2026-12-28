@@ -95,7 +95,7 @@
     </div>
 
     @if ($chain->nodes->count() === 0)
-        <x-ui.empty-state
+        <x-ui.empty-state label="Chain path"
             title="No APs are in this chain yet"
             message="Add confirmed APs in upstream/downstream order so Fault Check can analyze this path." />
     @endif
