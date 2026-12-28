@@ -14,7 +14,7 @@ The setup token is stored only as a SHA-256 hash. It expires after `NETWORK_SETU
 ## Access modes
 
 - **Read-only** is the default. `RouterClient` only allows `print` and `get` commands, and the setup script gives the management user `read,test,api`.
-- **Managed** allows changes. The setup script gives the management user `read,write,test,sensitive,api`.
+- **Managed** allows changes. The setup script gives the management user `read,write,test,sensitive,reboot,api`. Routers set up before `reboot` was added need a new setup command before they can be rebooted.
 
 The router-side permissions are fixed when the script is downloaded. After switching a connected router to managed mode, create and run a new setup command. Switching to read-only takes effect in the platform immediately.
 
@@ -74,3 +74,5 @@ Fake drivers are refused when `APP_ENV=production`.
 Pass a RouterOS API path such as `/ip/hotspot/active/print`. Arguments become `=name=value`. Prefix a name with `?` to filter, for example `['?user' => 'alice']`. An active tenant is required, and the client always connects to the connection's stored `tunnel_ip`.
 
 In tests, `app(RouterClient::class)` is a `FakeRouterClient`. Use `respond()`, `fail()`, `$offline` and `executed()` to control and inspect it.
+
+Health readings, reboot, time sync, backups, logs, alerts and outage compensation are described in `docs/ROUTER_OPERATIONS.md`.

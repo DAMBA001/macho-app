@@ -16,6 +16,8 @@ abstract class GuardedRouterClient implements RouterClient
 {
     private const READ_VERBS = ['print', 'get'];
 
+    public const EXPORT_SCRIPT = '/export terse';
+
     public function __construct(private readonly TunnelAddressAllocator $addresses) {}
 
     public function execute(RouterConnection $connection, string $command, array $arguments = []): array
@@ -28,13 +30,41 @@ abstract class GuardedRouterClient implements RouterClient
             throw new NetworkException('This router is in read-only mode. Switch it to managed mode to make changes.');
         }
 
-        if (! $this->addresses->isRouterAddress($stored->tunnel_ip)
-            || blank($stored->api_username)
-            || blank($stored->api_password)) {
-            throw new NetworkException('This router has no tunnel connection yet.');
-        }
+        $this->assertReachable($stored);
 
         return $this->send($stored, (string) $stored->tunnel_ip, $path, $arguments);
+    }
+
+    /**
+     * Read the router's configuration export. The script is fixed here, so
+     * callers cannot run other scripts or ask for sensitive values.
+     */
+    public function exportConfiguration(RouterConnection $connection): string
+    {
+        $stored = $this->stored($connection);
+        $this->assertReachable($stored);
+
+        $rows = $this->send($stored, (string) $stored->tunnel_ip, '/execute', [
+            'script' => self::EXPORT_SCRIPT,
+            'as-string' => '',
+        ]);
+
+        $export = '';
+
+        foreach ($rows as $row) {
+            if (isset($row['ret']) && is_scalar($row['ret'])) {
+                $export .= (string) $row['ret'];
+            }
+        }
+
+        $export = str_replace("\r\n", "\n", $export);
+
+        // A job id or an error message is not an export.
+        if (! preg_match('#^/[a-z]#m', $export)) {
+            throw new NetworkException('The router did not return a configuration export.');
+        }
+
+        return $export;
     }
 
     public static function normalize(string $command): string
@@ -66,6 +96,15 @@ abstract class GuardedRouterClient implements RouterClient
      * @return list<array<string, mixed>>
      */
     abstract protected function send(RouterConnection $connection, string $host, string $path, array $arguments): array;
+
+    private function assertReachable(RouterConnection $stored): void
+    {
+        if (! $this->addresses->isRouterAddress($stored->tunnel_ip)
+            || blank($stored->api_username)
+            || blank($stored->api_password)) {
+            throw new NetworkException('This router has no tunnel connection yet.');
+        }
+    }
 
     private function stored(RouterConnection $connection): RouterConnection
     {

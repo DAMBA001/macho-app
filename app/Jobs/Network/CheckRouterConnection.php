@@ -5,6 +5,7 @@ namespace App\Jobs\Network;
 use App\Models\RouterConnection;
 use App\Services\Network\NetworkException;
 use App\Services\Network\RouterConnectionMonitor;
+use App\Services\Network\RouterStatusHistory;
 use App\Services\Network\TunnelAddressAllocator;
 use App\Services\Network\TunnelPeerManager;
 use App\Tenancy\TenantContext;
@@ -47,10 +48,13 @@ class CheckRouterConnection implements ShouldBeUnique, ShouldQueue
             }
 
             try {
-                $monitor->check($connection);
+                $checked = $monitor->check($connection);
             } catch (NetworkException) {
                 // Released while checking.
+                return;
             }
+
+            rescue(fn () => app(RouterStatusHistory::class)->releaseSuppressed($checked));
         });
     }
 

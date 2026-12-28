@@ -18,6 +18,7 @@ class RouterConnectionMonitor
     public function __construct(
         private readonly RouterClient $client,
         private readonly TunnelPeerManager $peers,
+        private readonly RouterHealth $health,
     ) {}
 
     public function check(RouterConnection $connection): RouterConnection
@@ -61,6 +62,7 @@ class RouterConnectionMonitor
                 $stored->status = RouterConnectionStatus::Online;
                 $stored->last_error = null;
                 $stored->provisioned_at ??= now();
+                $this->health->remember($stored, $resource);
 
                 $router?->forceFill(array_filter([
                     'router_identity' => $this->text($identity['name'] ?? null),

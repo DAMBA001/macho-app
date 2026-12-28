@@ -54,7 +54,7 @@ class RouterSetupScript
         }
 
         $policy = $connection->mode === RouterMode::Managed
-            ? 'read,write,test,sensitive,api'
+            ? 'read,write,test,sensitive,reboot,api'
             : 'read,test,api';
 
         $q = RouterOsScript::quote(...);
