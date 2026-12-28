@@ -68,6 +68,22 @@ class PortalTicketTest extends TestCase
         $this->assertTrue($sources->every(fn ($source) => $source === AuditSource::Portal));
     }
 
+    public function test_tickets_can_use_the_support_categories(): void
+    {
+        config(['support.tickets.categories' => ['billing' => 'Billing help']]);
+        $this->signIn();
+
+        $this->get($this->url('tickets.create'))->assertOk()->assertSee('Billing help');
+        $this->post($this->url('tickets.store'), ['subject' => 'a', 'description' => 'b', 'category' => 'unknown'])->assertSessionHasErrors('category');
+        $this->post($this->url('tickets.store'), ['subject' => 'a', 'description' => 'b', 'category' => 'billing'])->assertSessionHasNoErrors();
+
+        $this->assertSame('billing', $this->tickets->opened[0]['attributes']['category']);
+
+        $ticket = $this->as($this->account, fn () => Ticket::query()->sole());
+        $this->as($this->account, fn () => $ticket->forceFill(['status' => TicketStatus::Closed])->save());
+        $this->get($this->url('tickets.show', ['ticket' => $ticket->id]))->assertOk()->assertSee('This request is closed.');
+    }
+
     public function test_internal_comments_are_never_shown(): void
     {
         $ticket = $this->ticket($this->account, $this->subscriber, 'Slow');

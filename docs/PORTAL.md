@@ -40,7 +40,7 @@ Records that belong to another subscriber return 404.
 
 ## Support requests
 
-Support appears once `TicketService` is bound. The portal sends `subject` and `description` with source `portal`, and shows only comments where `is_internal` is false.
+Support appears once `TicketService` is bound. The portal sends `subject`, `description` and an optional `category` from `support.tickets.categories` with source `portal`, and shows only comments where `is_internal` is false. Closed requests cannot be replied to.
 
 ## Audit
 

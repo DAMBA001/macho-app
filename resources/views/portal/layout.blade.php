@@ -70,9 +70,9 @@
         .pill.bad { background: #fdecea; color: #b42318; }
         label.field { display: block; font-weight: 600; font-size: .92rem; margin: 1rem 0 .35rem; }
         form label.field:first-of-type { margin-top: 0; }
-        input[type=text], input[type=tel], input[type=email], input[type=password], textarea { width: 100%; font: inherit; padding: .75rem .85rem; border: 1.5px solid #cfd5df; border-radius: .7rem; background: #fff; color: var(--ink); }
+        input[type=text], input[type=tel], input[type=email], input[type=password], select, textarea { width: 100%; font: inherit; padding: .75rem .85rem; border: 1.5px solid #cfd5df; border-radius: .7rem; background: #fff; color: var(--ink); }
         textarea { min-height: 7rem; resize: vertical; }
-        input:focus, textarea:focus { outline: 2px solid var(--brand); outline-offset: 1px; }
+        input:focus, select:focus, textarea:focus { outline: 2px solid var(--brand); outline-offset: 1px; }
         input[readonly] { background: var(--paper); color: var(--muted); }
         .help { color: var(--muted); font-size: .85rem; margin: .35rem 0 0; }
         .error { color: #b42318; font-size: .88rem; margin: .4rem 0 0; }

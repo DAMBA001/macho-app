@@ -25,6 +25,11 @@
     </ol>
 
     <section class="card">
+        @if ($ticket->status === \App\Enums\TicketStatus::Closed)
+            <p class="muted">This request is closed. Open a new one if you still need help.</p>
+            @include('portal.partials.error', ['field' => 'body'])
+            <a class="btn" href="{{ $portal->url('tickets.create') }}">New request</a>
+        @else
         <form method="POST" action="{{ $portal->url('tickets.reply', ['ticket' => $ticket->id]) }}" data-once>
             @csrf
             <label class="field" for="body">Reply</label>
@@ -32,5 +37,6 @@
             @include('portal.partials.error', ['field' => 'body'])
             <button class="btn" type="submit">Send reply</button>
         </form>
+        @endif
     </section>
 @endsection

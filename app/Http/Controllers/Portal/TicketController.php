@@ -8,11 +8,14 @@ use App\Services\Portal\PortalAudit;
 use DomainException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class TicketController extends PortalController
 {
+    private const FIELDS = ['subject', 'description', 'category'];
+
     public function __construct(private readonly PortalAudit $audit) {}
 
     public function index(Request $request): View
@@ -24,7 +27,7 @@ class TicketController extends PortalController
 
     public function create(): View
     {
-        return view('portal.ticket-create');
+        return view('portal.ticket-create', ['categories' => $this->categories()]);
     }
 
     public function store(Request $request, TicketService $tickets): RedirectResponse
@@ -35,6 +38,7 @@ class TicketController extends PortalController
         $data = $this->validated($request, $back, [
             'subject' => ['required', 'string', 'max:'.(int) config('portal.tickets.subject_max', 150)],
             'description' => ['required', 'string', 'max:'.(int) config('portal.tickets.body_max', 5000)],
+            'category' => ['nullable', 'string', Rule::in(array_keys($this->categories()))],
         ], [
             'subject.required' => 'Give your request a short subject.',
             'description.required' => 'Describe what you need help with.',
@@ -45,20 +49,21 @@ class TicketController extends PortalController
         }
 
         try {
-            $ticket = $tickets->open([
+            $ticket = $tickets->open(array_filter([
                 'subject' => trim($data['subject']),
                 'description' => trim($data['description']),
-            ], $portal->subscriber(), 'portal');
+                'category' => $data['category'] ?? null,
+            ], fn ($value) => $value !== null), $portal->subscriber(), 'portal');
         } catch (ValidationException $e) {
             $errors = [];
 
             foreach ($e->errors() as $field => $messages) {
-                $errors[in_array($field, ['subject', 'description'], true) ? $field : 'ticket'] = $messages;
+                $errors[in_array($field, self::FIELDS, true) ? $field : 'ticket'] = $messages;
             }
 
-            return $this->failed($request, $back, $errors, ['subject', 'description']);
+            return $this->failed($request, $back, $errors, self::FIELDS);
         } catch (DomainException $e) {
-            return $this->failed($request, $back, ['ticket' => $e->getMessage()], ['subject', 'description']);
+            return $this->failed($request, $back, ['ticket' => $e->getMessage()], self::FIELDS);
         }
 
         $this->audit->record($portal, 'ticket.opened', $ticket, [], ['number' => $ticket->number, 'subject' => $ticket->subject]);
@@ -109,5 +114,19 @@ class TicketController extends PortalController
         $this->audit->record($portal, 'ticket.replied', $model, [], [], ['ticket_comment_id' => $comment->getKey()]);
 
         return redirect()->to($back)->with('portal_status', 'Your reply has been sent.');
+    }
+
+    /** @return array<string, string> */
+    private function categories(): array
+    {
+        $categories = [];
+
+        foreach ((array) config('support.tickets.categories', []) as $key => $label) {
+            if (is_string($label) && mb_strlen((string) $key) <= 32) {
+                $categories[(string) $key] = $label;
+            }
+        }
+
+        return $categories;
     }
 }

@@ -14,6 +14,16 @@
             <label class="field" for="subject">Subject</label>
             <input id="subject" name="subject" type="text" maxlength="{{ config('portal.tickets.subject_max') }}" required value="{{ is_string(old('subject')) ? old('subject') : '' }}">
             @include('portal.partials.error', ['field' => 'subject'])
+            @if ($categories !== [])
+                <label class="field" for="category">Topic</label>
+                <select id="category" name="category">
+                    <option value="">Choose a topic (optional)</option>
+                    @foreach ($categories as $key => $label)
+                        <option value="{{ $key }}" @selected(old('category') === (string) $key)>{{ $label }}</option>
+                    @endforeach
+                </select>
+                @include('portal.partials.error', ['field' => 'category'])
+            @endif
             <label class="field" for="description">Details</label>
             <textarea id="description" name="description" maxlength="{{ config('portal.tickets.body_max') }}" required>{{ is_string(old('description')) ? old('description') : '' }}</textarea>
             @include('portal.partials.error', ['field' => 'description'])
