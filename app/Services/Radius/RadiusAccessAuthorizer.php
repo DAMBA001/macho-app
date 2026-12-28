@@ -7,6 +7,7 @@ use App\Data\AccessDecision;
 use App\Data\AccessRequest;
 use App\Enums\AccessDenialReason;
 use App\Enums\SubscriberStatus;
+use App\Enums\SubscriberType;
 use App\Models\AccessAttempt;
 use App\Models\NetworkSession;
 use App\Models\Subscriber;
@@ -53,7 +54,7 @@ class RadiusAccessAuthorizer implements AccessAuthorizer
     {
         $password = (string) $subscriber->access_password;
 
-        if ($password === '' || ! hash_equals($password, $request->password)) {
+        if ($subscriber->type === SubscriberType::Binding || $password === '' || ! hash_equals($password, $request->password)) {
             return AccessDenialReason::BadCredentials;
         }
 

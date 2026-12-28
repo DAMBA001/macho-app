@@ -29,6 +29,13 @@ class AccessAuthorizerTest extends TestCase
         $this->assertInstanceOf(RadiusAccessAuthorizer::class, app(AccessAuthorizer::class));
     }
 
+    public function test_binding_subscribers_cannot_log_in(): void
+    {
+        [, $router] = $this->isp(subscriber: ['type' => 'binding']);
+
+        $this->assertSame(AccessDenialReason::BadCredentials, $this->login($router)->reason);
+    }
+
     public function test_an_accepted_login_returns_radius_attributes(): void
     {
         $this->freezeSecond();

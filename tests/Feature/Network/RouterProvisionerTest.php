@@ -264,6 +264,7 @@ class RouterProvisionerTest extends TestCase
         $this->assertSame(RouterOperationStatus::Succeeded, $operation->status);
         $commands = collect($this->client()->commands);
         $this->assertSame('macho-hotspot', $commands->firstWhere('command', '/interface/pppoe-server/server/add')['arguments']['interface']);
+        $this->assertSame('received', $commands->firstWhere('command', '/ip/hotspot/profile/add')['arguments']['radius-interim-update']);
         $pools = $commands->where('command', '/ip/pool/add')->mapWithKeys(fn ($command) => [$command['arguments']['name'] => $command['arguments']['ranges']]);
         $this->assertSame('10.10.0.2-10.10.1.254', $pools['macho-pppoe']);
         $this->assertSame('10.10.2.2-10.10.3.254', $pools['macho-hotspot']);

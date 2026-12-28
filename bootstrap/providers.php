@@ -4,7 +4,6 @@ use App\Providers\AccountSecurityServiceProvider;
 use App\Providers\AppServiceProvider;
 use App\Providers\BillingServiceProvider;
 use App\Providers\Modules\DeveloperServiceProvider;
-use App\Providers\MonitoringServiceProvider;
 use App\Providers\Modules\FoundationServiceProvider;
 use App\Providers\Modules\HotspotServiceProvider;
 use App\Providers\Modules\InvoicingServiceProvider;
@@ -19,7 +18,9 @@ use App\Providers\Modules\ReportingServiceProvider;
 use App\Providers\Modules\SessionsServiceProvider;
 use App\Providers\Modules\StaffServiceProvider;
 use App\Providers\Modules\SubscribersServiceProvider;
+use App\Providers\Modules\VouchersServiceProvider;
 use App\Providers\Modules\WorkspaceServiceProvider;
+use App\Providers\MonitoringServiceProvider;
 
 return [
     AppServiceProvider::class,
@@ -37,6 +38,7 @@ return [
     MessagingServiceProvider::class,
     InvoicingServiceProvider::class,
     HotspotServiceProvider::class,
+    VouchersServiceProvider::class,
     PortalServiceProvider::class,
     OperationsServiceProvider::class,
     ReportingServiceProvider::class,

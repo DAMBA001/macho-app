@@ -248,7 +248,7 @@ class RouterServiceTemplates
             'login-by' => 'http-chap,http-pap,cookie',
             'use-radius' => true,
             'radius-accounting' => true,
-            'radius-interim-update' => $this->interim(),
+            'radius-interim-update' => 'received',
         ]);
         $this->upsert($connection, '/ip/hotspot', ['name' => self::HOTSPOT], [
             'name' => self::HOTSPOT,

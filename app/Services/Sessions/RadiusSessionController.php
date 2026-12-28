@@ -17,7 +17,7 @@ use Illuminate\Support\Str;
 
 class RadiusSessionController implements SessionController
 {
-    public const TERMINATE_CAUSE = 'Admin-Reset';
+    public const TERMINATE_CAUSE = NetworkSession::DISCONNECTED;
 
     public function __construct(
         private readonly DisconnectTransport $transport,
@@ -108,7 +108,6 @@ class RadiusSessionController implements SessionController
 
                 $stoppedAt = CarbonImmutable::now('UTC');
 
-                // network_sessions has no timestamp columns, so write through the query builder.
                 $closed = NetworkSession::query()
                     ->where('account_id', $accountId)
                     ->whereKey($stored->getKey())

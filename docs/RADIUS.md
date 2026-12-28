@@ -41,7 +41,7 @@ Existing subscribers keep access on archived, hidden and switched-off packages. 
 
 RouterOS applies `Mikrotik-Total-Limit` only to Hotspot. When accounting shows that a subscriber has used up the cap, the application also asks `SessionController` to disconnect that subscriber.
 
-Hotspot uses `Acct-Interim-Interval` only when the Hotspot profile has `radius-interim-update=received`. The router service template currently sets a fixed interval, so Hotspot sessions report at that interval until the profile is changed:
+Hotspot uses `Acct-Interim-Interval` only when the Hotspot profile has `radius-interim-update=received`. The router service template sets this. Routers set up before this change need the template applied again or this command:
 
 ```
 /ip hotspot profile set [find name=macho-hotspot] radius-interim-update=received
@@ -53,7 +53,7 @@ Start, Interim-Update and Stop records update one `network_sessions` row per rou
 
 Each accepted login carries a `Class` value that the router returns in its accounting records. FreeRADIUS builds a unique session key from it, so reused RouterOS session IDs do not collide.
 
-Every minute, `CloseStaleSessions` closes sessions that have missed several updates. They get the cause `Stale-Session`, and a later Interim-Update reopens them. A session replaced by a reconnect gets `Replaced-Session`.
+Every minute, `CloseStaleSessions` closes sessions that have missed several updates. They get the cause `Stale-Session`, and a later Interim-Update reopens them. A session replaced by a reconnect gets `Replaced-Session`. A session ended by a disconnect request gets `Admin-Reset` and stays closed, while the router's later records still add its final usage.
 
 ## Setup
 

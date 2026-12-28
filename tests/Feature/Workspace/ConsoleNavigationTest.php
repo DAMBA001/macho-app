@@ -19,6 +19,9 @@ class ConsoleNavigationTest extends TestCase
         'sessions.index' => 'sessions',
         'payments.index' => 'payments',
         'messages.index' => 'messages',
+        'invoices.index' => 'invoices',
+        'vouchers.index' => 'vouchers',
+        'hotspot.index' => 'hotspot',
     ];
 
     public function test_owner_sees_every_monitoring_link(): void

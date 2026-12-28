@@ -15,6 +15,7 @@ Route::middleware(['auth', 'verified', EnsureActiveSubscription::class])->group(
     require __DIR__.'/modules/messaging.php';
     require __DIR__.'/modules/invoicing.php';
     require __DIR__.'/modules/hotspot.php';
+    require __DIR__.'/modules/vouchers.php';
     require __DIR__.'/modules/portal.php';
     require __DIR__.'/modules/operations.php';
     require __DIR__.'/modules/reporting.php';

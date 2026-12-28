@@ -15,6 +15,8 @@ class NetworkSession extends Model
 
     public const REPLACED = 'Replaced-Session';
 
+    public const DISCONNECTED = 'Admin-Reset';
+
     public $timestamps = false;
 
     protected $fillable = [

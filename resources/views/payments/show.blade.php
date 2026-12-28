@@ -196,6 +196,12 @@
                         </x-ui.card>
                     @endif
 
+                    @if ($payment->status === \App\Enums\PaymentStatus::Confirmed && \Illuminate\Support\Facades\Route::has('receipts.show'))
+                        <x-ui.card title="Receipt">
+                            <a href="{{ route('receipts.show', $payment) }}" class="macho-secondary-action">View receipt</a>
+                        </x-ui.card>
+                    @endif
+
                     @if ($payment->status === \App\Enums\PaymentStatus::Confirmed)
                         @can('payments.reverse')
                             <x-ui.card title="Reverse payment" subtitle="Adds an opposite ledger entry. The original entry stays on record.">

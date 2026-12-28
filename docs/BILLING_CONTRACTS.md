@@ -44,12 +44,12 @@ Unknown roles and inactive users have no permissions. `RolePermissionService` ap
 | `AuditLogger`, `SequenceGenerator` | Foundation (implemented) |
 | `SubscriberService` | Subscribers (implemented) |
 | `RouterProvisioner`, `RouterClient` | Network (implemented) |
-| `AccessAuthorizer`, `SessionAccounting` | Radius |
-| `SessionController` | Sessions |
-| `PaymentService`, `PaymentGateway`, `Ledger` | Payments |
-| `Messenger`, `MessageGateway` | Messaging |
+| `AccessAuthorizer`, `SessionAccounting` | Radius (implemented) |
+| `SessionController` | Sessions (implemented) |
+| `PaymentService`, `PaymentGateway`, `Ledger` | Payments (implemented) |
+| `Messenger`, `MessageGateway` | Messaging (implemented) |
 | `InvoiceService` | Invoicing |
-| `VoucherService` | Hotspot |
+| `VoucherService` | Vouchers |
 
 Bind implementations in `app/Providers/Modules/<Module>ServiceProvider.php`. Register gateway adapters from the owning module's service provider by merging into `billing.payment_gateways` or `billing.message_gateways`. Until an owner lands its implementation, other modules should mock the contract in tests.
 
@@ -61,13 +61,14 @@ Events in `app/Events` are dispatched after the database transaction commits.
 
 | Event | Dispatched by |
 | --- | --- |
-| `SubscriberCreated`, `SubscriberRenewed`, `SubscriberAccessChanged`, `SubscriberExpired` | Subscribers |
+| `SubscriberCreated`, `SubscriberRenewed`, `SubscriberAccessChanged` | Subscribers |
+| `SubscriberExpired` | Sessions |
 | `PaymentConfirmed`, `PaymentFailed`, `PaymentReversed` | Payments |
 | `InvoiceIssued` | Invoicing |
-| `VoucherRedeemed` | Hotspot |
+| `VoucherRedeemed` | Vouchers |
 | `RouterWentOffline`, `RouterCameOnline` | Network |
 
-`PaymentService` calls `Ledger::postPayment` and `SubscriberService::renew` or `InvoiceService::applyPayment` directly, so access does not depend on a listener. Listeners handle side effects such as messages, disconnects and webhooks.
+`PaymentService` calls `Ledger::postPayment` and `SubscriberService::renew` or `InvoiceService::applyPayment` directly, so access does not depend on a listener. Invoice payments only call `InvoiceService::applyPayment`, which is responsible for renewing service. Listeners handle side effects such as messages, disconnects and webhooks. `PaymentReversed` also takes back the time that payment added.
 
 ## Idempotency
 
@@ -111,7 +112,7 @@ Use the names in `config('billing.queues')`: `payments`, `network`, `messaging` 
 
 - Foundation: `staff_invitations`, `audit_logs`, plus new columns on `accounts`, `users` and `mikrotik_devices`
 - Customers: `packages`, `package_routers`, `subscribers`, `subscriber_notes`, `service_extensions`
-- Network: `router_connections`, `router_operations`, `router_backups`, `network_sessions`, `access_attempts`
+- Network: `router_connections`, `router_operations`, `router_backups`, `network_sessions`, `access_attempts`, `subscriber_expirations`
 - Billing: `integrations`, `invoices`, `invoice_items`, `payments`, `payment_events`, `ledger_entries`, `number_sequences`
 - Sales and messaging: `voucher_batches`, `vouchers`, `message_templates`, `messages`
 - Operations: `tickets`, `ticket_comments`, `leads`, `expenses`, `equipment`

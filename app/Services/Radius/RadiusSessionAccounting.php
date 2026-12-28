@@ -154,7 +154,10 @@ class RadiusSessionAccounting implements SessionAccounting
 
         $session = $this->sessionQuery($accountId, $routerId, $key)->lockForUpdate()->firstOrFail();
 
-        if (! $created && $session->stopped_at !== null && ! in_array($session->terminate_cause, [NetworkSession::STALE, NetworkSession::REPLACED], true)) {
+        // A disconnected session stays closed but still takes the router's final usage.
+        $disconnected = ! $created && $session->stopped_at !== null && $session->terminate_cause === NetworkSession::DISCONNECTED;
+
+        if (! $created && ! $disconnected && $session->stopped_at !== null && ! in_array($session->terminate_cause, [NetworkSession::STALE, NetworkSession::REPLACED], true)) {
             return $session;
         }
 
@@ -180,7 +183,7 @@ class RadiusSessionAccounting implements SessionAccounting
             $session->last_update_at = $at;
         }
 
-        if ($status === self::STOP) {
+        if ($status === self::STOP && ! $disconnected) {
             $session->stopped_at = $at->lessThan($session->started_at) ? $session->started_at : $at;
             $session->terminate_cause = $update->terminateCause === null || $update->terminateCause === ''
                 ? null
