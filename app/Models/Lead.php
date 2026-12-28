@@ -4,12 +4,13 @@ namespace App\Models;
 
 use App\Enums\LeadStage;
 use App\Models\Concerns\BelongsToAccount;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Lead extends Model
 {
-    use BelongsToAccount;
+    use BelongsToAccount, HasFactory;
 
     protected $fillable = [
         'account_id',
@@ -53,6 +54,19 @@ class Lead extends Model
 
     public function subscriber(): BelongsTo
     {
-        return $this->belongsTo(Subscriber::class, 'subscriber_id');
+        return $this->belongsTo(Subscriber::class, 'subscriber_id')->withTrashed();
+    }
+
+    public function isConverted(): bool
+    {
+        return $this->stage === LeadStage::Converted || $this->converted_at !== null || $this->subscriber_id !== null;
+    }
+
+    public function isNextActionOverdue(): bool
+    {
+        return ! $this->isConverted()
+            && $this->stage !== LeadStage::Lost
+            && $this->next_action_at !== null
+            && $this->next_action_at->isPast();
     }
 }

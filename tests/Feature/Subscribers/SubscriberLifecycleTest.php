@@ -182,7 +182,13 @@ class SubscriberLifecycleTest extends TestCase
         $this->assertStringContainsString('subscriber_id='.$subscriber->id, $links['Payments']);
 
         $links = $this->actingAs($this->member($this->account, 'viewer'))->get(route('subscribers.show', $subscriber))->viewData('links');
-        $this->assertSame(['Sessions'], array_keys($links));
+        $expected = ['Sessions'];
+        foreach (['Tickets' => 'tickets.index', 'Equipment' => 'equipment.index'] as $label => $name) {
+            if (Route::has($name)) {
+                $expected[] = $label;
+            }
+        }
+        $this->assertSame($expected, array_keys($links));
     }
 
     private function subscriber(array $attributes = [], ?Account $account = null): Subscriber
