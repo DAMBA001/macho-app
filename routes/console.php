@@ -1,5 +1,8 @@
 <?php
 
+use App\Jobs\Network\RouterScanJob;
+use App\Jobs\Network\RunMonitoringScan;
+use App\Jobs\Network\RunPullMonitoringScan;
 use App\Models\Account;
 use App\Models\AccessPoint;
 use App\Models\Chain;
@@ -29,7 +32,9 @@ use App\Services\NetworkFaultIntelligenceService;
 use App\Services\PushMonitoringFieldTrialService;
 use App\Services\PushMonitoringReadinessService;
 use App\Services\ProductionSmokeTestService;
+use App\Services\Network\SshHostKey;
 use App\Services\ScannerReadinessService;
+use App\Tenancy\TenantContext;
 use Database\Seeders\DemoDataSeeder;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Http\Request;
@@ -73,27 +78,75 @@ Artisan::command(
     }
 )->purpose('Import explicitly supplied local official IEEE MAC registry CSV files');
 
-Artisan::command('macho:run-monitoring-scans', function (MonitoringService $monitoring) {
-    $summary = $monitoring->runDueScans(fn (string $line) => $this->line($line));
+Artisan::command('macho:run-monitoring-scans', function (MonitoringService $monitoring, TenantContext $tenant) {
+    $devices = $tenant->acrossAccounts(fn () => $monitoring->dueDevices());
+    $inline = RouterScanJob::runsInline();
+    $summary = ['scanned' => 0, 'skipped' => 0, 'failed' => 0];
+
+    foreach ($devices as $device) {
+        $outcome = RunMonitoringScan::forDevice($device)->enqueue();
+
+        if (! $inline) {
+            $this->line($device->name . ': queued.');
+            continue;
+        }
+
+        $result = $outcome ?? ['status' => 'skipped', 'message' => 'Skipped.'];
+        $this->line($device->name . ': ' . $result['message']);
+        $status = $result['status'] ?? 'skipped';
+        $summary[isset($summary[$status]) ? $status : 'skipped']++;
+    }
+
+    if (! $inline) {
+        $this->info('Monitoring scans queued: ' . $devices->count() . '.');
+
+        return;
+    }
 
     $this->info(
         'Monitoring scans complete. Scanned: ' . $summary['scanned']
         . ', failed: ' . $summary['failed']
         . ', skipped: ' . $summary['skipped'] . '.'
     );
-})->purpose('Run due MACHO APP continuous monitoring scans');
+})->purpose('Queue due MACHO APP continuous monitoring scans');
 
-Artisan::command('macho:run-pull-monitoring {--limit=10 : Maximum due gateways to process} {--device= : Only process one gateway ID} {--dry-run : Show due gateways without scanning}', function (MikrotikPullMonitoringService $pullMonitoring) {
+Artisan::command('macho:run-pull-monitoring {--limit=10 : Maximum due gateways to process} {--device= : Only process one gateway ID} {--dry-run : Show due gateways without scanning}', function (MikrotikPullMonitoringService $pullMonitoring, TenantContext $tenant) {
     $limit = max(1, (int) $this->option('limit'));
     $deviceId = filled($this->option('device')) ? (int) $this->option('device') : null;
     $dryRun = (bool) $this->option('dry-run');
 
-    $summary = $pullMonitoring->runDue(
-        limit: $limit,
-        deviceId: $deviceId,
-        dryRun: $dryRun,
-        line: fn (string $line) => $this->line($line)
-    );
+    if ($dryRun) {
+        $summary = $tenant->acrossAccounts(fn () => $pullMonitoring->runDue(
+            limit: $limit,
+            deviceId: $deviceId,
+            dryRun: true,
+            line: fn (string $line) => $this->line($line)
+        ));
+    } else {
+        $devices = $tenant->acrossAccounts(fn () => $pullMonitoring->dueDevices($limit, $deviceId));
+        $inline = RouterScanJob::runsInline();
+        $summary = ['succeeded' => 0, 'failed' => 0, 'skipped' => 0, 'dry_run' => 0];
+
+        foreach ($devices as $device) {
+            $outcome = RunPullMonitoringScan::forDevice($device)->enqueue();
+    
+            if (! $inline) {
+                $this->line($device->name . ': queued.');
+                continue;
+            }
+
+            $result = $outcome ?? ['status' => 'skipped', 'message' => 'Skipped.'];
+            $status = $result['status'] ?? 'skipped';
+            $summary[isset($summary[$status]) ? $status : 'skipped']++;
+            $this->line($device->name . ': ' . $result['message']);
+        }
+
+        if (! $inline) {
+            $this->info('Scheduled pull monitoring queued: ' . $devices->count() . '.');
+
+            return 0;
+        }
+    }
 
     $this->info(
         'Scheduled pull monitoring complete. Succeeded: ' . $summary['succeeded']
@@ -107,7 +160,23 @@ Artisan::command('macho:run-pull-monitoring {--limit=10 : Maximum due gateways t
     }
 
     return 0;
-})->purpose('Run due scheduled pull monitors using the existing read-only scanner path');
+})->purpose('Queue due scheduled pull monitors using the existing read-only scanner path');
+
+Artisan::command('macho:reset-ssh-host-key {mikrotikDevice : MikroTik gateway ID}', function (SshHostKey $hostKeys, TenantContext $tenant) {
+    $device = $tenant->acrossAccounts(fn () => MikrotikDevice::find((int) $this->argument('mikrotikDevice')));
+
+    if (! $device) {
+        $this->error('MikroTik gateway not found.');
+
+        return 1;
+    }
+
+    $this->line('Previous fingerprint: ' . (SshHostKey::fingerprint($device->ssh_host_key) ?? 'none'));
+    $hostKeys->reset($device);
+    $this->info('Pinned SSH host key cleared. The next successful connection pins a new key.');
+
+    return 0;
+})->purpose('Clear the pinned SSH host key of a MikroTik gateway');
 
 Artisan::command('macho:pull-monitor-device {mikrotikDevice : MikroTik gateway ID} {--dry-run : Show what would run without scanning}', function (MikrotikPullMonitoringService $pullMonitoring) {
     $device = MikrotikDevice::find((int) $this->argument('mikrotikDevice'));
@@ -911,5 +980,5 @@ Artisan::command('macho:check', function () {
     return 0;
 })->purpose('Check MACHO APP deployment readiness');
 
-Schedule::command('macho:run-monitoring-scans')->everyMinute();
-Schedule::command('macho:run-pull-monitoring --limit=10')->everyFiveMinutes();
+Schedule::command('macho:run-monitoring-scans')->everyMinute()->withoutOverlapping(10)->onOneServer();
+Schedule::command('macho:run-pull-monitoring --limit=10')->everyFiveMinutes()->withoutOverlapping(10)->onOneServer();

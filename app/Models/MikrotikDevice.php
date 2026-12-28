@@ -45,6 +45,8 @@ class MikrotikDevice extends Model
     ];
 
     protected $hidden = [
+        'username',
+        'encrypted_password',
         'push_token_hash',
     ];
 

@@ -3,15 +3,25 @@
 namespace App\Services;
 
 use App\Models\MikrotikDevice;
+use App\Services\Network\RouterEndpointValidator;
+use App\Services\Network\SshHostKey;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
+use InvalidArgumentException;
 use Symfony\Component\Process\Exception\ProcessTimedOutException;
 use Symfony\Component\Process\Process;
 
 class MikrotikScannerService
 {
-    public function __construct(private MikrotikScanParserService $parser)
-    {
+    private string $activePassword = '';
+
+    public function __construct(
+        private MikrotikScanParserService $parser,
+        private ?RouterEndpointValidator $endpoints = null,
+        private ?SshHostKey $hostKeys = null,
+    ) {
+        $this->endpoints ??= app(RouterEndpointValidator::class);
+        $this->hostKeys ??= app(SshHostKey::class);
     }
 
     public function testConnection(MikrotikDevice $device): array
@@ -28,7 +38,38 @@ class MikrotikScannerService
 
     private function runReadOnlyScanner(MikrotikDevice $device, string $mode): array
     {
-        $password = $device->getDecryptedPassword() ?? '';
+        $this->activePassword = $device->getDecryptedPassword() ?? '';
+
+        try {
+            return $this->executeScanner($device, $mode, $this->activePassword);
+        } finally {
+            $this->activePassword = '';
+        }
+    }
+
+    private function executeScanner(MikrotikDevice $device, string $mode, string $password): array
+    {
+        try {
+            $address = $this->endpoints->validate((string) $device->host, (int) $device->ssh_port);
+        } catch (InvalidArgumentException $exception) {
+            return $this->diagnosticFailure(
+                'endpoint_not_allowed',
+                $exception->getMessage(),
+                'Use an allowed router address and SSH port.',
+                'endpoint_validation'
+            );
+        }
+
+        $pinnedKey = null;
+
+        if (filled($device->ssh_host_key)) {
+            $pinnedKey = SshHostKey::normalize($device->ssh_host_key);
+
+            if ($pinnedKey === null) {
+                return $this->hostKeyFailure('ssh_host_key_invalid', 'The pinned SSH host key is invalid.');
+            }
+        }
+
         $python = config('services.mikrotik.python_binary', 'python');
         $scriptPath = base_path('scanner/mikrotik_scanner.py');
 
@@ -51,15 +92,12 @@ class MikrotikScannerService
         $command = [
             $python,
             $scriptPath,
-            '--host',
-            $device->host,
-            '--port',
-            (string) $device->ssh_port,
-            '--username',
-            $device->username,
+            '--host='.$address,
+            '--port='.(int) $device->ssh_port,
+            '--username='.$device->username,
             '--password-stdin',
-            '--mode',
-            $mode,
+            '--mode='.$mode,
+            $pinnedKey !== null ? '--host-key='.$pinnedKey : '--allow-new-host-key',
         ];
 
         $process = new Process($command, base_path(), $this->scannerEnvironment());
@@ -115,17 +153,37 @@ class MikrotikScannerService
             return $failure;
         }
 
+        if (is_array($decoded['connection'] ?? null)) {
+            unset($decoded['connection']['username']);
+        }
+
         if (! ($decoded['success'] ?? false)) {
-            $failure = array_merge($decoded, $this->diagnosticFromError(
+            $failure = array_merge($this->diagnosticFromError(
                 (string) ($decoded['error'] ?? 'Real MikroTik scanner failed.'),
                 (string) ($decoded['stage'] ?? 'scanner')
             ), $processMeta);
 
-            if (! ($process->isSuccessful())) {
+            if (! $process->isSuccessful() || ($failure['error_code'] ?? null) === 'scanner_failed') {
+                $errorOutput = $errorOutput !== '' ? $errorOutput : (string) ($decoded['error'] ?? '');
                 $this->logProcessFailure($device, $mode, $command, $processMeta, $errorOutput, (string) ($decoded['stage'] ?? 'scanner'));
             }
 
             return $failure;
+        }
+
+        $observedKey = SshHostKey::normalize(is_string($decoded['host_key'] ?? null) ? $decoded['host_key'] : null);
+        unset($decoded['host_key']);
+
+        if ($observedKey === null) {
+            return $this->hostKeyFailure('ssh_host_key_unverified', 'The SSH host key could not be verified.');
+        }
+
+        $trusted = $pinnedKey !== null
+            ? hash_equals($pinnedKey, $observedKey)
+            : $this->hostKeys->pin($device, $observedKey);
+
+        if (! $trusted) {
+            return $this->hostKeyFailure('ssh_host_key_mismatch', 'SSH host key mismatch.');
         }
 
         return array_merge($decoded, [
@@ -135,10 +193,26 @@ class MikrotikScannerService
         ], $processMeta);
     }
 
+    private function hostKeyFailure(string $code, string $message): array
+    {
+        return $this->diagnosticFailure(
+            $code,
+            $message,
+            'Confirm the router identity before resetting its pinned SSH host key.',
+            'host_key'
+        );
+    }
+
     private function diagnosticFromError(string $error, string $stage): array
     {
         $safeError = $this->redactSensitiveText($error);
         $lower = strtolower($safeError);
+
+        if ($stage === 'host_key') {
+            return str_contains($lower, 'mismatch')
+                ? $this->hostKeyFailure('ssh_host_key_mismatch', 'SSH host key mismatch.')
+                : $this->hostKeyFailure('ssh_host_key_unverified', 'The SSH host key could not be verified.');
+        }
 
         if ($safeError === '') {
             return $this->diagnosticFailure(
@@ -163,8 +237,7 @@ class MikrotikScannerService
                 'python_binary_invalid',
                 'Python binary invalid.',
                 'The configured Python binary could not be started.',
-                $stage,
-                $safeError
+                $stage
             );
         }
 
@@ -173,8 +246,7 @@ class MikrotikScannerService
                 'paramiko_missing',
                 'Paramiko missing.',
                 'Install Paramiko for the configured Python: python -m pip install paramiko.',
-                $stage,
-                $safeError
+                $stage
             );
         }
 
@@ -183,8 +255,7 @@ class MikrotikScannerService
                 'ssh_auth_failed',
                 'SSH authentication failed.',
                 'Check the MikroTik username/password and confirm the user can log in with read-only permissions.',
-                $stage,
-                $safeError
+                $stage
             );
         }
 
@@ -193,8 +264,7 @@ class MikrotikScannerService
                 'ssh_connection_failed',
                 'SSH connection failed.',
                 'The host was reachable, but SSH did not complete. Check SSH service, RouterOS SSH compatibility, and network stability.',
-                $stage,
-                $safeError
+                $stage
             );
         }
 
@@ -203,8 +273,7 @@ class MikrotikScannerService
                 'ssh_timeout',
                 'SSH timeout.',
                 'Check host reachability, SSH port, VPN/routing, and Windows firewall rules.',
-                $stage,
-                $safeError
+                $stage
             );
         }
 
@@ -213,8 +282,7 @@ class MikrotikScannerService
                 'cannot_reach_host',
                 'Cannot reach host.',
                 'The host responded but refused SSH. Check SSH service and port.',
-                $stage,
-                $safeError
+                $stage
             );
         }
 
@@ -223,8 +291,7 @@ class MikrotikScannerService
                 'ssh_negotiation_failed',
                 'SSH negotiation failed.',
                 'RouterOS and Paramiko could not agree on SSH algorithms. Check RouterOS version and Paramiko version.',
-                $stage,
-                $safeError
+                $stage
             );
         }
 
@@ -240,9 +307,8 @@ class MikrotikScannerService
         return $this->diagnosticFailure(
             'scanner_failed',
             'MikroTik scanner failed.',
-            $safeError,
-            $stage,
-            $safeError
+            'Check the server logs for the scanner failure details.',
+            $stage
         );
     }
 
@@ -250,8 +316,7 @@ class MikrotikScannerService
         string $errorCode,
         string $safeMessage,
         string $technicalHint,
-        string $stage = 'scanner',
-        ?string $rawOutput = null
+        string $stage = 'scanner'
     ): array {
         return [
             'success' => false,
@@ -259,7 +324,6 @@ class MikrotikScannerService
             'error_code' => $errorCode,
             'safe_message' => $safeMessage,
             'technical_hint' => $this->redactSensitiveText($technicalHint),
-            'raw_output' => $rawOutput ? $this->redactSensitiveText($rawOutput) : null,
             'stage' => $stage,
         ];
     }
@@ -270,8 +334,6 @@ class MikrotikScannerService
             'process_exit_code' => $process->getExitCode(),
             'stdout_length' => strlen($output),
             'stderr_length' => strlen($errorOutput),
-            'safe_stderr_excerpt' => $this->safeExcerpt($errorOutput),
-            'working_directory' => base_path(),
         ];
     }
 
@@ -289,7 +351,6 @@ class MikrotikScannerService
             'account_id' => $device->account_id,
             'host' => $device->host,
             'port' => $device->ssh_port,
-            'username' => $device->username,
             'mode' => $mode,
             'stage' => $stage,
             'command' => $this->safeCommand($command),
@@ -308,7 +369,10 @@ class MikrotikScannerService
 
     private function safeCommand(array $command): array
     {
-        return $command;
+        return array_map(
+            fn (string $argument) => str_starts_with($argument, '--username=') ? '--username=[redacted]' : $argument,
+            $command
+        );
     }
 
     private function environmentKeys(): array
@@ -379,6 +443,10 @@ class MikrotikScannerService
 
     private function redactSensitiveText(string $text): string
     {
+        if (strlen($this->activePassword) >= 4) {
+            $text = str_replace($this->activePassword, '[redacted]', $text);
+        }
+
         $text = preg_replace(
             '/\b(password|passwd|secret|token|credential|api[-_]?key|private[-_]?key)(\s*[=:]\s*)("[^"]*"|\'[^\']*\'|\S+)/i',
             '$1$2[redacted]',

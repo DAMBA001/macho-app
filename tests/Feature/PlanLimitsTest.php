@@ -47,7 +47,7 @@ class PlanLimitsTest extends TestCase
 
         $response = $this->actingAs($user)->post(route('mikrotik-devices.store', $site), [
             'name' => 'Blocked MikroTik',
-            'host' => '192.168.88.2',
+            'host' => '8.8.4.4',
             'ssh_port' => 22,
             'username' => 'admin',
             'password' => null,

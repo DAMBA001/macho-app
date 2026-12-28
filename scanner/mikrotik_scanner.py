@@ -1,4 +1,7 @@
 import argparse
+import base64
+import binascii
+import hmac
 import json
 import re
 import shlex
@@ -121,6 +124,70 @@ class OutputLimitExceeded(RuntimeError):
 
 class UnsafeCommandError(RuntimeError):
     pass
+
+
+class HostKeyError(RuntimeError):
+    pass
+
+
+HOST_KEY_TYPES = (
+    "ssh-ed25519",
+    "ecdsa-sha2-nistp256",
+    "ecdsa-sha2-nistp384",
+    "ecdsa-sha2-nistp521",
+    "ssh-rsa",
+    "ssh-dss",
+)
+HOST_KEY_ALGORITHMS = HOST_KEY_TYPES + ("rsa-sha2-256", "rsa-sha2-512")
+
+
+def normalize_host_key(value):
+    parts = str(value or "").split()
+    if len(parts) < 2 or parts[0] not in HOST_KEY_TYPES:
+        raise HostKeyError("Pinned SSH host key is invalid.")
+
+    try:
+        blob = base64.b64decode(parts[1], validate=True)
+    except (binascii.Error, ValueError):
+        raise HostKeyError("Pinned SSH host key is invalid.")
+
+    length = int.from_bytes(blob[:4], "big") if len(blob) >= 4 else 0
+    if blob[4:4 + length] != parts[0].encode("ascii") or len(blob) <= 4 + length:
+        raise HostKeyError("Pinned SSH host key is invalid.")
+
+    return f"{parts[0]} {base64.b64encode(blob).decode('ascii')}"
+
+
+def format_host_key(key):
+    return normalize_host_key(f"{key.get_name()} {key.get_base64()}")
+
+
+def disabled_host_key_algorithms(pinned_host_key):
+    if pinned_host_key is None:
+        return None
+
+    key_type = pinned_host_key.split()[0]
+    allowed = {key_type}
+    if key_type == "ssh-rsa":
+        allowed |= {"rsa-sha2-256", "rsa-sha2-512"}
+
+    return {"keys": [name for name in HOST_KEY_ALGORITHMS if name not in allowed]}
+
+
+class PinnedHostKeyPolicy(paramiko.MissingHostKeyPolicy):
+    """Checks the server host key during key exchange, before credentials are sent."""
+
+    def __init__(self, pinned_host_key=None):
+        self.pinned_host_key = pinned_host_key
+        self.observed_host_key = None
+
+    def missing_host_key(self, client, hostname, key):
+        observed = format_host_key(key)
+
+        if self.pinned_host_key is not None and not hmac.compare_digest(observed, self.pinned_host_key):
+            raise HostKeyError("SSH host key mismatch. The router presented a different host key.")
+
+        self.observed_host_key = observed
 
 
 def redact_sensitive_text(value):
@@ -399,7 +466,7 @@ def collect_optional_sources(ssh):
     return statuses, evidence
 
 
-def scan_mikrotik(host, port, username, password, mode="full"):
+def scan_mikrotik(host, port, username, password, mode="full", host_key=None, allow_new_host_key=False):
     started = time.time()
 
     result = {
@@ -409,8 +476,8 @@ def scan_mikrotik(host, port, username, password, mode="full"):
         "connection": {
             "host": host,
             "port": port,
-            "username": username,
         },
+        "host_key": None,
         "mode": mode,
         "evidence_schema_version": EVIDENCE_SCHEMA_VERSION,
         "source_status": {
@@ -452,7 +519,17 @@ def scan_mikrotik(host, port, username, password, mode="full"):
         result["duration_ms"] = int((time.time() - started) * 1000)
         return result
 
+    ssh = None
+
     try:
+        result["stage"] = "host_key"
+
+        pinned_host_key = normalize_host_key(host_key) if host_key is not None else None
+        if pinned_host_key is None and not allow_new_host_key:
+            raise HostKeyError("A pinned SSH host key is required.")
+
+        policy = PinnedHostKeyPolicy(pinned_host_key)
+
         result["stage"] = "tcp_check"
 
         sock = socket.create_connection((host, port), timeout=8)
@@ -461,9 +538,10 @@ def scan_mikrotik(host, port, username, password, mode="full"):
         result["stage"] = "ssh_connect"
 
         ssh = paramiko.SSHClient()
-        ssh.set_missing_host_key_policy(paramiko.AutoAddPolicy())
+        ssh.set_missing_host_key_policy(policy)
 
         ssh.connect(
+            disabled_algorithms=disabled_host_key_algorithms(pinned_host_key),
             hostname=host,
             port=port,
             username=username,
@@ -474,6 +552,11 @@ def scan_mikrotik(host, port, username, password, mode="full"):
             look_for_keys=False,
             allow_agent=False,
         )
+
+        if policy.observed_host_key is None:
+            raise HostKeyError("SSH host key was not verified.")
+
+        result["host_key"] = policy.observed_host_key
 
         result["stage"] = "read_commands"
 
@@ -548,6 +631,10 @@ def scan_mikrotik(host, port, username, password, mode="full"):
         result["success"] = True
         result["stage"] = "completed"
 
+    except HostKeyError as e:
+        result["stage"] = "host_key"
+        result["host_key"] = None
+        result["error"] = str(e)
     except socket.timeout:
         result["error"] = "TCP connection timed out. Check MikroTik IP, port, network, or VPN."
     except ConnectionRefusedError:
@@ -561,6 +648,13 @@ def scan_mikrotik(host, port, username, password, mode="full"):
     except Exception as e:
         result["error"] = f"Unexpected error: {redact_sensitive_text(e)}"
     finally:
+        if ssh is not None and not result["success"]:
+            try:
+                ssh.close()
+            except Exception:
+                pass
+        if password and len(password) >= 4 and result["error"]:
+            result["error"] = result["error"].replace(password, "[redacted]")
         result["duration_ms"] = int((time.time() - started) * 1000)
 
     return result
@@ -573,6 +667,8 @@ def main():
     parser.add_argument("--username", required=True)
     parser.add_argument("--password-stdin", action="store_true")
     parser.add_argument("--mode", choices=["full", "probe"], default="full")
+    parser.add_argument("--host-key", default=None)
+    parser.add_argument("--allow-new-host-key", action="store_true")
 
     args = parser.parse_args()
     password = sys.stdin.read().rstrip("\r\n") if args.password_stdin else None
@@ -591,6 +687,8 @@ def main():
         username=args.username,
         password=password,
         mode=args.mode,
+        host_key=args.host_key,
+        allow_new_host_key=args.allow_new_host_key,
     )
 
     print(json.dumps(result))

@@ -65,7 +65,11 @@ class RouterOsPushScriptGenerator
 
 :local payload ("{\"identity\":\"" . [$jsonEscape $identity] . "\",\"routeros_version\":\"" . [$jsonEscape $version] . "\",\"model\":\"" . [$jsonEscape $board] . "\",\"uptime\":\"" . [$jsonEscape $uptime] . "\",\"cpu_load\":" . $cpu . ",\"free_memory\":" . $freeMemory . ",\"total_memory\":" . $totalMemory . ",\"interfaces\":[],\"bridge_hosts\":[],\"arp_entries\":[],\"dhcp_leases\":[],\"captured_at\":null}")
 
-/tool fetch url=$endpoint http-method=post http-header-field=("Authorization: Bearer " . $token . ",Content-Type: application/json") http-data=$payload output=none
+# The certificate authority that issued the endpoint certificate must be trusted on this router.
+:if ([:pick $endpoint 0 8] != "https://") do={
+    :error "MACHO APP push requires an HTTPS endpoint."
+}
+/tool fetch url=$endpoint check-certificate=yes http-method=post http-header-field=("Authorization: Bearer " . $token . ",Content-Type: application/json") http-data=$payload output=none
 ROUTEROS, $endpoint, $token);
     }
 
@@ -134,7 +138,11 @@ ROUTEROS, $endpoint, $token);
 
 :local payload ("{\"identity\":\"" . [$jsonEscape $identity] . "\",\"routeros_version\":\"" . [$jsonEscape $version] . "\",\"model\":\"" . [$jsonEscape $board] . "\",\"uptime\":\"" . [$jsonEscape $uptime] . "\",\"cpu_load\":" . $cpu . ",\"free_memory\":" . $freeMemory . ",\"total_memory\":" . $totalMemory . ",\"interfaces\":" . $interfacesJson . ",\"bridge_hosts\":" . $bridgeHostsJson . ",\"arp_entries\":" . $arpEntriesJson . ",\"dhcp_leases\":" . $dhcpLeasesJson . ",\"captured_at\":null}")
 
-/tool fetch url=$endpoint http-method=post http-header-field=("Authorization: Bearer " . $token . ",Content-Type: application/json") http-data=$payload output=none
+# The certificate authority that issued the endpoint certificate must be trusted on this router.
+:if ([:pick $endpoint 0 8] != "https://") do={
+    :error "MACHO APP push requires an HTTPS endpoint."
+}
+/tool fetch url=$endpoint check-certificate=yes http-method=post http-header-field=("Authorization: Bearer " . $token . ",Content-Type: application/json") http-data=$payload output=none
 ROUTEROS, $endpoint, $token);
     }
 
@@ -167,8 +175,8 @@ ROUTEROS, $endpoint, $token);
     private function routerOsString(string $value): string
     {
         return str_replace(
-            ["\\", '"', '$', "\r", "\n"],
-            ["\\\\", '\"', '\\$', '', ''],
+            ["\\", '"', '$', '?', "\r", "\n"],
+            ["\\\\", '\"', '\\$', '\\?', '', ''],
             $value
         );
     }
