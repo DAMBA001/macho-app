@@ -8,12 +8,9 @@ use App\Jobs\Imports\PruneSubscriberImports;
 use App\Jobs\Imports\RunSubscriberImport;
 use App\Models\Account;
 use App\Models\AuditLog;
-use App\Models\MikrotikDevice;
 use App\Models\Package;
-use App\Models\Site;
 use App\Models\Subscriber;
 use App\Models\SubscriberImport;
-use App\Models\User;
 use App\Services\Imports\ImportCsv;
 use App\Services\Imports\SubscriberImporter;
 use App\Tenancy\TenantContext;
@@ -30,20 +27,12 @@ use Tests\TestCase;
 
 class SubscriberImportTest extends TestCase
 {
-    use RefreshDatabase;
-
-    private Account $account;
-
-    private User $owner;
+    use CreatesImports, RefreshDatabase;
 
     protected function setUp(): void
     {
         parent::setUp();
-
-        Storage::fake('local');
-        $this->account = Account::query()->create(['company_name' => 'Acme', 'timezone' => 'Africa/Kampala', 'country_code' => 'UG']);
-        $this->owner = $this->member($this->account);
-        app(TenantContext::class)->set($this->account);
+        $this->setUpImports();
     }
 
     public function test_every_route_requires_the_import_permission(): void
@@ -530,37 +519,6 @@ class SubscriberImportTest extends TestCase
         $this->assertSame(0, Subscriber::query()->count());
     }
 
-    public function test_one_thousand_rows_are_previewed_and_imported(): void
-    {
-        Package::factory()->create(['name' => 'Home 10']);
-        $this->router($this->account, 'Main Router');
-
-        $rows = [];
-        for ($i = 1; $i <= 1000; $i++) {
-            $rows[] = $this->row([
-                'name' => "Customer {$i}",
-                'username' => "customer{$i}",
-                'email' => "customer{$i}@example.com",
-                'package' => 'Home 10',
-                'router' => 'Main Router',
-                'expires_at' => $i % 2 ? '2027-03-01 08:00' : '',
-            ]);
-        }
-
-        $import = $this->upload($rows);
-        $response = $this->get(route('imports.show', $import))->assertOk()->assertSee('Import 1,000 subscribers');
-        $this->assertSame(1000, $response->viewData('valid'));
-        $this->assertSame(1000, $response->viewData('rows')->total());
-
-        $this->post(route('imports.confirm', $import))->assertRedirect(route('imports.show', $import));
-        $import->refresh();
-
-        $this->assertSame(SubscriberImport::COMPLETED, $import->status);
-        $this->assertSame(1000, $import->created_rows);
-        $this->assertSame(1000, Subscriber::query()->count());
-        $this->assertSame([], Storage::disk('local')->allFiles());
-    }
-
     public function test_files_over_the_row_limit_are_refused(): void
     {
         config(['imports.max_rows' => 10]);
@@ -569,16 +527,6 @@ class SubscriberImportTest extends TestCase
         $rows = array_map(fn ($i) => $this->row(['username' => "u{$i}"]), range(1, 1001));
         $this->actingAs($this->owner)->post(route('imports.store'), ['file' => $this->file($rows)])
             ->assertSessionHasErrors('file');
-    }
-
-    private function upload(array $rows): SubscriberImport
-    {
-        $response = $this->actingAs($this->owner)->post(route('imports.store'), ['file' => $this->file($rows)]);
-        $response->assertSessionHasNoErrors();
-        $import = SubscriberImport::query()->latest('id')->firstOrFail();
-        $response->assertRedirect(route('imports.show', $import));
-
-        return $import;
     }
 
     /** @return list<string> */
@@ -592,60 +540,5 @@ class SubscriberImportTest extends TestCase
     private function previewOf(SubscriberImport $import): TestResponse
     {
         return $this->get(route('imports.show', $import))->assertOk();
-    }
-
-    private function row(array $overrides = []): array
-    {
-        return $overrides + [
-            'type' => 'pppoe',
-            'name' => 'Jane Doe',
-            'username' => 'jane',
-            'password' => 's3cret-pass',
-            'phone' => '+256700123456',
-            'email' => 'jane@example.com',
-            'address' => 'Plot 4',
-            'package' => '',
-            'router' => '',
-            'expires_at' => '',
-        ];
-    }
-
-    private function file(array $rows): UploadedFile
-    {
-        $stream = fopen('php://temp', 'r+');
-        fputcsv($stream, ImportCsv::COLUMNS, ',', '"', '');
-
-        foreach ($rows as $row) {
-            fputcsv($stream, array_map(fn ($column) => $row[$column], ImportCsv::COLUMNS), ',', '"', '');
-        }
-
-        rewind($stream);
-        $contents = stream_get_contents($stream);
-        fclose($stream);
-
-        return UploadedFile::fake()->createWithContent('customers.csv', $contents);
-    }
-
-    private function member(Account $account, string $role = 'owner'): User
-    {
-        return User::factory()->create(['account_id' => $account->id, 'role' => $role]);
-    }
-
-    private function router(Account $account, string $name): MikrotikDevice
-    {
-        return app(TenantContext::class)->runAs($account, function () use ($account, $name) {
-            $site = Site::query()->create(['account_id' => $account->id, 'name' => $name.' Site', 'status' => 'active']);
-
-            return MikrotikDevice::query()->create([
-                'account_id' => $account->id,
-                'site_id' => $site->id,
-                'name' => $name,
-                'host' => '8.8.4.4',
-                'ssh_port' => 22,
-                'username' => 'admin',
-                'connection_type' => 'ssh',
-                'status' => 'online',
-            ]);
-        });
     }
 }
