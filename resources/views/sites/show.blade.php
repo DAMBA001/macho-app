@@ -116,7 +116,9 @@
 
                     <div class="mt-5 grid grid-cols-1 md:grid-cols-3 gap-3">
                         @foreach ($siteSetupProgress['steps'] as $step)
-                            @php($stepTag = $canOpenSetupStep($step) ? 'a' : 'div')
+                            @php
+                                $stepTag = $canOpenSetupStep($step) ? 'a' : 'div';
+                            @endphp
                             <{{ $stepTag }} @if ($stepTag === 'a') href="{{ $step['url'] }}" @endif
                                class="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/60 p-4 {{ $stepTag === 'a' ? 'hover:bg-cyan-50/50' : '' }}">
                                 <span class="font-semibold text-gray-900">{{ $step['label'] }}</span>

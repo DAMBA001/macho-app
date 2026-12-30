@@ -14,4 +14,5 @@ enum AccessDenialReason: string
     case DeviceLimit = 'device_limit';
     case DataExhausted = 'data_exhausted';
     case MacMismatch = 'mac_mismatch';
+    case WorkspaceSuspended = 'workspace_suspended';
 }

@@ -4,36 +4,13 @@ MACHO APP is becoming a multi-tenant ISP billing and network management platform
 
 The billing work lives on the `cursor/billing-shared-schema-e14c` branch and is proposed for `master` in [#1](https://github.com/DAMBA001/macho-app/pull/1). This is a staging prototype for demonstration and internal testing.
 
-## Checkpoint
+## Sprint status
 
-Days 1 to 6 are integrated on `cursor/billing-shared-schema-e14c`. Day 7 is partly done. `master` has not been changed, and nothing has been deployed.
+Days 1 to 7 are integrated on `cursor/billing-shared-schema-e14c`. All five Day 7 areas are merged into the integration branch: end-to-end tests ([#32](https://github.com/DAMBA001/macho-app/pull/32)), security fixes ([#34](https://github.com/DAMBA001/macho-app/pull/34)), onboarding checklist and platform admin ([#35](https://github.com/DAMBA001/macho-app/pull/35)), staging deployment and handover ([#33](https://github.com/DAMBA001/macho-app/pull/33)), and UI fixes ([#36](https://github.com/DAMBA001/macho-app/pull/36)).
 
-| Day 7 area | Pull request | Branch | Status |
-| --- | --- | --- | --- |
-| End-to-end tests | [#32](https://github.com/DAMBA001/macho-app/pull/32) | `cursor/end-to-end-tests-6795` | Merged into `cursor/billing-shared-schema-e14c` |
-| Security fixes | [#34](https://github.com/DAMBA001/macho-app/pull/34) | `cursor/security-hardening-61aa` | Merged into `cursor/billing-shared-schema-e14c` |
-| Onboarding checklist and platform admin | [#35](https://github.com/DAMBA001/macho-app/pull/35) | `cursor/onboarding-platform-admin-ab13` | Merged into `cursor/billing-shared-schema-e14c` |
-| Staging deployment and handover | [#33](https://github.com/DAMBA001/macho-app/pull/33) | `cursor/staging-handover-5864` | Merged into `cursor/billing-shared-schema-e14c` |
-| UI fixes | [#36](https://github.com/DAMBA001/macho-app/pull/36) | `cursor/ui-fixes-74a1` | Open, partial work |
+The integration fixes include role-aware dashboard setup links, stacked-table and empty-state label coverage, a compiled-Blade fix on `/sites/{site}`, RADIUS refusal for suspended or cancelled workspaces, and a 180-second `DB_QUEUE_RETRY_AFTER` default. See [docs/UI_REVIEW.md](docs/UI_REVIEW.md), [docs/SECURITY_REVIEW.md](docs/SECURITY_REVIEW.md), [docs/END_TO_END.md](docs/END_TO_END.md) and [docs/PLATFORM_ADMIN.md](docs/PLATFORM_ADMIN.md).
 
-### Known issue
-
-RADIUS still authorizes subscribers of a suspended workspace. Suspension blocks the console, customer portal, captive portal, API and webhooks through `PlanLimitService`, but `app/Services/Radius/RadiusAccessAuthorizer.php` does not check it.
-
-### Remaining steps
-
-1. Finish the UI fixes on `cursor/ui-fixes-74a1` (#36), following the Day 7 area 3 prompt below. Recheck the existing fixes in a browser at 1440px and 390px and run the full test suite.
-2. Complete the 390px layout review after each page has finished laying out. Review empty-data console pages, the captive portal, the customer portal, and pages reached only through forms: receipts, the export ready page, message review, compensation and bulk compensation, and the hotspot preview. Check in a browser that forms show validation errors and keep entered values.
-3. Write `docs/UI_REVIEW.md` and add tests in `tests/Feature/Ui/`. Once #36 has green CI, merge it with `git merge --no-ff origin/cursor/ui-fixes-74a1 -m "Merge pull request #36 from DAMBA001/cursor/ui-fixes-74a1"`.
-4. In `resources/views/dashboard.blade.php`, hide setup-step links to create pages that the user's role cannot open, and add a `label` to its two empty states.
-5. Decide whether RADIUS should refuse subscribers of a suspended workspace. If so, add the check in `app/Services/Radius/RadiusAccessAuthorizer.php` with a test. Otherwise record the behavior in `docs/PLATFORM_ADMIN.md` and `docs/HANDOVER.md`.
-6. Rerun `php artisan test tests/Feature/EndToEnd tests/Feature/Security tests/Feature/Platform` after merging the UI fixes. These suites already pass together on the merged #32 to #35.
-7. Update the "Day 7 integration work" section of `docs/HANDOVER.md` to link `docs/END_TO_END.md`, `docs/SECURITY_REVIEW.md`, `docs/UI_REVIEW.md` and `docs/PLATFORM_ADMIN.md`. Add `php artisan platform:grant-admin {email}` and `SESSION_SECURE_COOKIE=true` to `docs/STAGING.md` and `docs/HANDOVER.md` where they are missing.
-8. Raise the default `DB_QUEUE_RETRY_AFTER` in `config/queue.php` above the 120-second timeout of `CloseStaleSessions`, for example to 180.
-9. Run the full suite with `php artisan test`, preferably on PostgreSQL, plus `python -m unittest discover -s scanner` and `npm run build`.
-10. In a browser, check `/getting-started` and `/platform`, including suspending and restoring a workspace.
-11. Update this README to mark Day 7 integrated, link `docs/STAGING.md` and `docs/HANDOVER.md` from the Deployment section, and remove this checkpoint.
-12. Push `cursor/billing-shared-schema-e14c`, update the description of [#1](https://github.com/DAMBA001/macho-app/pull/1) and wait for CI to pass. Do not touch `master`.
+`master` has not been changed, [#1](https://github.com/DAMBA001/macho-app/pull/1) has not been merged, and nothing has been deployed.
 
 ## End goal
 
@@ -1433,7 +1410,7 @@ The reset command targets only `demo@macho.test` / `Makarios Fastnet Demo`.
 
 ## Deployment
 
-See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). Staging also needs a queue worker for `payments,network,messaging,default`, the scheduler, SMTP, WireGuard and FreeRADIUS.
+See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md), the Day 7 staging guide in [docs/STAGING.md](docs/STAGING.md), and the module and operations overview in [docs/HANDOVER.md](docs/HANDOVER.md). Staging also needs a queue worker for `payments,network,messaging,default`, the scheduler, SMTP, WireGuard and FreeRADIUS.
 
 Before production deployment or a GitHub push, follow [docs/PRODUCTION_CHECKLIST.md](docs/PRODUCTION_CHECKLIST.md) and [docs/GITHUB_PUSH_CHECKLIST.md](docs/GITHUB_PUSH_CHECKLIST.md).
 

@@ -135,7 +135,7 @@
                                 @foreach ($sessions as $session)
                                     @php $owner = $session->subscriber; @endphp
                                     <tr>
-                                        <td class="min-w-44">
+                                        <td class="min-w-44" data-label="Subscriber">
                                             @if ($owner && $canViewSubscribers && ! $owner->trashed())
                                                 <a href="{{ route('subscribers.show', $owner) }}" class="macho-inline-link">{{ $owner->name }}</a>
                                             @else
@@ -170,7 +170,7 @@
                                             @endif
                                         </td>
                                         @if ($canManage)
-                                            <td class="whitespace-nowrap xl:text-right">
+                                            <td class="whitespace-nowrap xl:text-right" data-label="Action">
                                                 @if ($session->stopped_at === null)
                                                     <div x-data="{ confirming: false }" class="flex items-center justify-start gap-2 xl:justify-end">
                                                         <button type="button" x-show="!confirming" @click="confirming = true" class="macho-secondary-action !px-3 !py-1.5" aria-label="Disconnect {{ $session->username }}">Disconnect</button>

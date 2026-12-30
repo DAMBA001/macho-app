@@ -364,6 +364,7 @@ class CaptivePortalController extends Controller
             AccessDenialReason::DeviceLimit => 'This account is already in use on the maximum number of devices.',
             AccessDenialReason::DataExhausted => 'Your data bundle is used up. Buy a new package to get online.',
             AccessDenialReason::MacMismatch => 'This account is linked to another device.',
+            AccessDenialReason::WorkspaceSuspended => 'This network is temporarily unavailable. Please contact support.',
             default => 'The username or password is incorrect.',
         };
     }

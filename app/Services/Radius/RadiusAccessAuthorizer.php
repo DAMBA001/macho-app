@@ -9,6 +9,7 @@ use App\Enums\AccessDenialReason;
 use App\Enums\SubscriberStatus;
 use App\Enums\SubscriberType;
 use App\Models\AccessAttempt;
+use App\Models\Account;
 use App\Models\NetworkSession;
 use App\Models\Package;
 use App\Models\Subscriber;
@@ -30,9 +31,10 @@ class RadiusAccessAuthorizer implements AccessAuthorizer
         $mac = RadiusValues::mac($request->macAddress);
         $subscriber = RadiusValues::subscriber($accountId, $request->username);
 
-        $reason = $subscriber === null
-            ? AccessDenialReason::UnknownUser
-            : $this->denial($subscriber, $request, $mac, $now);
+        $reason = $this->workspaceDenial($accountId)
+            ?? ($subscriber === null
+                ? AccessDenialReason::UnknownUser
+                : $this->denial($subscriber, $request, $mac, $now));
 
         if ($reason !== null) {
             AccessAttempt::query()->create([
@@ -49,6 +51,19 @@ class RadiusAccessAuthorizer implements AccessAuthorizer
         }
 
         return new AccessDecision(true, $subscriber, null, $this->attributes->for($subscriber, $subscriber->package, $now));
+    }
+
+    /**
+     * A suspended or cancelled workspace must not keep its subscribers online
+     * through RADIUS, even though the console and portals are already blocked.
+     */
+    private function workspaceDenial(int $accountId): ?AccessDenialReason
+    {
+        $status = Account::query()->whereKey($accountId)->value('status');
+
+        return in_array($status, ['suspended', 'cancelled'], true)
+            ? AccessDenialReason::WorkspaceSuspended
+            : null;
     }
 
     private function denial(Subscriber $subscriber, AccessRequest $request, ?string $mac, CarbonImmutable $now): ?AccessDenialReason

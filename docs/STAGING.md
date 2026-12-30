@@ -434,6 +434,7 @@ systemctl is-active nginx php8.3-fpm postgresql cron wg-quick@wg0 freeradius
 - **Reporting.** Choose recipients on `/analytics` to receive the daily sales email. See [REPORTING.md](REPORTING.md).
 - **Imports.** Subscriber imports run on the `default` queue and are cleaned up by `imports:prune`. See [IMPORTS.md](IMPORTS.md).
 - **API and webhooks.** Create tokens and webhooks at `/developer`. Webhook receivers must be public HTTPS addresses. See [API.md](API.md).
+- **Platform admin.** Grant access to the `/platform` console from the server with `php artisan platform:grant-admin admin@example.com` (revoke with `php artisan platform:revoke-admin admin@example.com`). Confirm `SESSION_SECURE_COOKIE=true` in `.env` before going live. See [PLATFORM_ADMIN.md](PLATFORM_ADMIN.md).
 
 ## 15. Smoke test on a RouterOS CHR virtual machine
 
@@ -500,6 +501,8 @@ The CHR can sit behind NAT, because it dials out to the WireGuard endpoint. Make
 - [ ] Sync the router's time, create and download a configuration backup, and open its logs.
 - [ ] Import a small subscriber CSV at `/imports` and export subscribers at `/exports`.
 - [ ] Create an API token at `/developer` and call `/api/v1/subscribers`.
+- [ ] Open `/getting-started` and work through the checklist.
+- [ ] Grant platform admin with `php artisan platform:grant-admin admin@example.com`, open `/platform`, suspend a workspace and restore it.
 - [ ] Reboot the staging server and confirm that the router comes back online without manual steps.
 - [ ] `php artisan queue:failed` is empty.
 

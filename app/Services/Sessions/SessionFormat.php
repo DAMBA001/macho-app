@@ -22,6 +22,7 @@ final class SessionFormat
             AccessDenialReason::DeviceLimit => 'Device limit reached',
             AccessDenialReason::DataExhausted => 'Data allowance used up',
             AccessDenialReason::MacMismatch => 'Device MAC address does not match',
+            AccessDenialReason::WorkspaceSuspended => 'Workspace suspended',
             null => filled($reason) ? Str::headline($reason) : 'Refused',
         };
     }

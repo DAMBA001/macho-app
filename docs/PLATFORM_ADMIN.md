@@ -23,7 +23,7 @@ The user must already exist and must have verified their email. The console sits
 
 ### Suspending and restoring
 
-Suspending sets `accounts.status` to `suspended`, which locks that workspace's staff out of the console. Restoring puts back the status the workspace had before it was suspended.
+Suspending sets `accounts.status` to `suspended`, which locks that workspace's staff out of the console and makes `RadiusAccessAuthorizer` refuse subscriber logins with the `workspace_suspended` denial reason. Restoring puts back the status the workspace had before it was suspended.
 
 - Both actions require password reconfirmation and a reason.
 - A platform admin cannot suspend the workspace they belong to or own.

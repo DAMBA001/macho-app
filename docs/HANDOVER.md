@@ -146,12 +146,15 @@ Documents: [STAGING.md](STAGING.md), [DEPLOYMENT.md](DEPLOYMENT.md), [PRODUCTION
 
 ### Day 7 integration work
 
-These areas were developed alongside these notes. Check their documents once they are merged into `cursor/billing-shared-schema-e14c`:
+All five Day 7 areas are integrated on `cursor/billing-shared-schema-e14c`:
 
-- End-to-end tests in `tests/Feature/EndToEnd/`, described in `docs/END_TO_END.md`.
-- Security fixes, described in `docs/SECURITY_REVIEW.md`.
-- UI fixes, described in `docs/UI_REVIEW.md`.
-- An onboarding checklist at `/getting-started` and a platform admin page at `/platform` for listing and suspending workspaces, described in `docs/PLATFORM_ADMIN.md`.
+- End-to-end tests in `tests/Feature/EndToEnd/`, described in [END_TO_END.md](END_TO_END.md).
+- Security fixes, described in [SECURITY_REVIEW.md](SECURITY_REVIEW.md).
+- UI fixes, described in [UI_REVIEW.md](UI_REVIEW.md).
+- An onboarding checklist at `/getting-started` and a platform admin page at `/platform` for listing and suspending workspaces, described in [PLATFORM_ADMIN.md](PLATFORM_ADMIN.md).
+- Staging deployment and handover, described in [STAGING.md](STAGING.md) and this document.
+
+Grant platform admin access from the server with `php artisan platform:grant-admin admin@example.com` (and revoke it with `php artisan platform:revoke-admin admin@example.com`). On HTTPS staging deployments set `SESSION_SECURE_COOKIE=true` so session cookies are only sent over HTTPS.
 
 ## Running the project
 

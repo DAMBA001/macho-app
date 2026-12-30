@@ -204,6 +204,25 @@ class AccessAuthorizerTest extends TestCase
         $this->login($otherRouter, 'carol', 'other-pass');
     }
 
+    public function test_suspended_or_cancelled_workspaces_refuse_radius_logins(): void
+    {
+        [$account, $router, $subscriber] = $this->isp(subscriber: ['expires_at' => now()->addDay()]);
+
+        $this->assertTrue($this->login($router)->accepted);
+
+        foreach (['suspended', 'cancelled'] as $status) {
+            $account->update(['status' => $status]);
+
+            $this->assertDenied(AccessDenialReason::WorkspaceSuspended, $this->login($router));
+            $attempt = AccessAttempt::query()->latest('id')->firstOrFail();
+            $this->assertSame('workspace_suspended', $attempt->reason);
+            $this->assertSame($subscriber->id, $attempt->subscriber_id);
+        }
+
+        $account->update(['status' => 'active']);
+        $this->assertTrue($this->login($router)->accepted);
+    }
+
     private function login(MikrotikDevice $router, string $username = 'alice', string $password = 'secret-pass', ?string $mac = null, ?string $service = 'Framed-User'): AccessDecision
     {
         return app(AccessAuthorizer::class)->authorize(new AccessRequest($router, $username, $password, $mac, $service));

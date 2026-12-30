@@ -64,7 +64,7 @@ class SessionPagesTest extends TestCase
 
         foreach (['Unknown username', 'Wrong password', 'Service expired', 'Service paused', 'Subscriber blocked',
             'No suitable package', 'Package not available on this router', 'Device limit reached',
-            'Data allowance used up', 'Device MAC address does not match'] as $label) {
+            'Data allowance used up', 'Device MAC address does not match', 'Workspace suspended'] as $label) {
             $response->assertSee($label);
         }
     }
