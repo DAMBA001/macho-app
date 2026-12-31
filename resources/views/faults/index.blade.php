@@ -23,13 +23,13 @@
             <div class="macho-card overflow-hidden">
                 <div class="p-6">
                     @if ($faultDetections->count() === 0)
-                        <x-ui.empty-state
+                        <x-ui.empty-state label="Faults"
                             title="No fault detections yet"
                             message="Build a chain, add confirmed APs, then run Fault Check from the chain page to analyze the likely break point."
                             action="Open Chains"
                             :href="route('chains.index')" />
                     @else
-                        <div class="macho-table overflow-x-auto">
+                        <div class="macho-table macho-table-stacked overflow-x-auto">
                             <table class="min-w-full text-sm">
                                 <thead class="bg-slate-50">
                                 <tr class="border-b">
@@ -46,24 +46,24 @@
                                 <tbody>
                                 @foreach ($faultDetections as $faultDetection)
                                     <tr class="border-b">
-                                        <td class="py-3">{{ $faultDetection->site?->name ?? 'N/A' }}</td>
+                                        <td data-label="Site" class="py-3">{{ $faultDetection->site?->name ?? 'N/A' }}</td>
 
-                                        <td class="py-3 font-semibold">{{ $faultDetection->chain?->name ?? 'N/A' }}</td>
+                                        <td data-label="Chain" class="py-3 font-semibold">{{ $faultDetection->chain?->name ?? 'N/A' }}</td>
 
-                                        <td class="py-3">
+                                        <td data-label="Severity / Status" class="py-3">
                                             <span class="inline-flex flex-wrap gap-1">
                                                 <x-ui.severity-badge :severity="$faultDetection->severity" />
                                                 <x-ui.status-badge :status="$faultDetection->status" />
                                             </span>
                                         </td>
 
-                                        <td class="py-3">{{ $faultDetection->firstMissingAp?->name ?? 'None' }}</td>
+                                        <td data-label="First Missing AP" class="py-3">{{ $faultDetection->firstMissingAp?->name ?? 'None' }}</td>
 
-                                        <td class="py-3">{{ $faultDetection->affectedApCount() }}</td>
+                                        <td data-label="Affected APs" class="py-3">{{ $faultDetection->affectedApCount() }}</td>
 
-                                        <td class="py-3">{{ $faultDetection->created_at->diffForHumans() }}</td>
+                                        <td data-label="Created" class="py-3">{{ $faultDetection->created_at->diffForHumans() }}</td>
 
-                                        <td class="py-3 text-right">
+                                        <td data-label="Action" class="py-3 text-right">
                                             @if ($faultDetection->chain)
                                                 <a href="{{ route('chains.show', $faultDetection->chain) }}"
                                                    class="text-indigo-600 hover:text-indigo-800 font-semibold">
@@ -79,6 +79,8 @@
                     @endif
                 </div>
             </div>
+
+            <x-ui.pagination :items="$faultDetections" />
         </div>
     </div>
 </x-app-layout>

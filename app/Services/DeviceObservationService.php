@@ -17,9 +17,23 @@ class DeviceObservationService
             ->keyBy(fn (array $device) => $this->normalizeMac((string) ($device['mac_address'] ?? '')));
 
         return DB::transaction(function () use ($scanResult, $rawDevices) {
-            return $scanResult->detectedDevices
+            $gatewayObservations = fn () => DeviceObservation::query()
+                ->where('account_id', $scanResult->account_id)
+                ->where('site_id', $scanResult->site_id)
+                ->where('mikrotik_device_id', $scanResult->mikrotik_device_id);
+            $alreadyIngested = $gatewayObservations()->where('scan_result_id', '>=', $scanResult->id)->exists();
+
+            $ingested = $scanResult->detectedDevices
                 ->map(fn (DetectedDevice $device) => $this->ingestDetectedDevice($device, $rawDevices->get($this->normalizeMac($device->mac_address), [])))
                 ->values();
+
+            if (! $alreadyIngested && $ingested->isNotEmpty()) {
+                $gatewayObservations()
+                    ->whereNotIn('id', $ingested->pluck('id'))
+                    ->update(['missed_count' => DB::raw('coalesce(missed_count, 0) + 1')]);
+            }
+
+            return $ingested;
         });
     }
 
@@ -75,6 +89,7 @@ class DeviceObservationService
             'evidence_json' => $evidence,
             'reasons_json' => $reasons,
             'last_seen_at' => $observedAt,
+            'missed_count' => 0,
             'source' => 'scan_result',
         ]);
 

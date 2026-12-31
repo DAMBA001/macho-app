@@ -224,7 +224,7 @@ class PushMonitoringFieldTrialService
 
         return collect([
             ['key' => 'public_https_url_ready', 'label' => 'Public HTTPS URL ready', 'complete' => $endpointReady === 'pass' && $httpsReady === 'pass'],
-            ['key' => 'app_url_public_domain', 'label' => 'APP_URL set to public domain', 'complete' => $endpointReady === 'pass'],
+            ['key' => 'app_url_public_domain', 'label' => 'Endpoint uses a public domain', 'complete' => $endpointReady === 'pass'],
             ['key' => 'push_monitoring_enabled', 'label' => 'Push monitoring enabled', 'complete' => $tokenReady === 'pass'],
             ['key' => 'token_generated_rotated', 'label' => 'Token generated or rotated', 'complete' => $tokenReady === 'pass' && $tokenFresh === 'pass'],
             ['key' => 'heartbeat_script_copied', 'label' => 'Basic heartbeat script copied', 'complete' => false],

@@ -173,7 +173,7 @@
                                 </p>
                             </div>
                         @else
-                            <div class="overflow-x-auto">
+                            <div class="macho-table macho-table-stacked">
                                 <table class="min-w-full text-sm">
                                     <thead>
                                     <tr class="border-b">
@@ -189,26 +189,26 @@
                                     <tbody>
                                     @foreach ($chain->nodes as $node)
                                         <tr class="border-b">
-                                            <td class="py-3 font-semibold">{{ $node->position }}</td>
+                                            <td data-label="#" class="py-3 font-semibold">{{ $node->position }}</td>
 
-                                            <td class="py-3 font-semibold">
+                                            <td data-label="AP Name" class="py-3 font-semibold">
                                                 <a href="{{ route('access-points.show', $node->accessPoint) }}"
                                                    class="text-indigo-600 hover:text-indigo-800">
                                                     {{ $node->accessPoint?->name ?? 'Missing AP' }}
                                                 </a>
                                             </td>
 
-                                            <td class="py-3 font-mono">{{ $node->accessPoint?->mac_address ?? 'N/A' }}</td>
+                                            <td data-label="MAC" class="py-3 font-mono">{{ $node->accessPoint?->mac_address ?? 'N/A' }}</td>
 
-                                            <td class="py-3">
+                                            <td data-label="Status" class="py-3">
                                                 <span class="px-2 py-1 bg-gray-100 text-gray-700 rounded text-xs">
                                                     {{ ucfirst($node->accessPoint?->status ?? 'unknown') }}
                                                 </span>
                                             </td>
 
-                                            <td class="py-3">{{ $node->accessPoint?->location ?? 'N/A' }}</td>
+                                            <td data-label="Location" class="py-3">{{ $node->accessPoint?->location ?? 'N/A' }}</td>
 
-                                            <td class="py-3 text-right">
+                                            <td data-label="Action" class="py-3 text-right">
                                                 @if ($canRunOperationalActions)
                                                     <form method="POST" action="{{ route('chains.nodes.destroy', [$chain, $node]) }}">
                                                         @csrf
@@ -258,7 +258,7 @@
                                             required>
                                         <option value="">Select AP</option>
                                         @foreach ($availableAccessPoints as $accessPoint)
-                                            <option value="{{ $accessPoint->id }}">
+                                            <option value="{{ $accessPoint->id }}" @selected(is_scalar(old('access_point_id')) && (string) old('access_point_id') === (string) $accessPoint->id)>
                                                 {{ $accessPoint->name }} — {{ $accessPoint->mac_address }}
                                             </option>
                                         @endforeach

@@ -16,6 +16,7 @@ use App\Models\ScanResult;
 use App\Models\Site;
 use App\Models\Subscription;
 use App\Models\User;
+use App\Tenancy\TenantContext;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
 
@@ -26,9 +27,19 @@ class DemoDataSeeder extends Seeder
 
     public function run(): void
     {
+        if (app()->environment('production')) {
+            throw new \RuntimeException('Refusing to seed demo data in production.');
+        }
+
         $this->call(PlanSeeder::class);
 
         $account = $this->account();
+
+        app(TenantContext::class)->runAs($account, fn () => $this->seedAccount($account));
+    }
+
+    private function seedAccount(Account $account): void
+    {
         $owner = $this->owner($account);
         $account->update(['owner_user_id' => $owner->id]);
 
@@ -126,16 +137,19 @@ class DemoDataSeeder extends Seeder
 
     private function owner(Account $account): User
     {
-        return User::updateOrCreate(
+        $owner = User::updateOrCreate(
             ['email' => self::DEMO_EMAIL],
             [
                 'account_id' => $account->id,
                 'name' => 'Demo Owner',
                 'password' => Hash::make('password'),
                 'role' => 'owner',
-                'email_verified_at' => now(),
             ]
         );
+
+        $owner->forceFill(['email_verified_at' => $owner->email_verified_at ?? now()])->save();
+
+        return $owner;
     }
 
     private function siteAndGateway(Account $account, string $siteName, string $location, string $gatewayName, string $host): array

@@ -26,6 +26,10 @@
                 </a>
 
                 @if ($canManageOperationalData)
+                    <a href="{{ route('sites.edit', $site) }}"
+                       class="macho-secondary-action border-white/20 bg-white/10 text-white hover:bg-white/15">
+                        Edit Site
+                    </a>
                     <a href="{{ route('mikrotik-devices.create', $site) }}"
                        class="macho-primary-action">
                         Add MikroTik
@@ -50,6 +54,14 @@
                 </div>
             @endif
 
+            @if ($errors->any())
+                <x-ui.alert-banner tone="danger" class="mb-4" role="alert">
+                    @foreach ($errors->all() as $message)
+                        <p>{{ $message }}</p>
+                    @endforeach
+                </x-ui.alert-banner>
+            @endif
+
             <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
                 <div class="macho-kpi">
                     <p class="text-sm text-gray-500">MikroTiks</p>
@@ -71,6 +83,14 @@
                 </a>
             </div>
 
+            @php
+                $canOpenSetupStep = fn (array $step) => match ($step['key'] ?? null) {
+                    'mikrotik_added' => $canManageOperationalData,
+                    'chain_created' => $canRunOperationalActions,
+                    default => true,
+                };
+            @endphp
+
             <div class="macho-card mb-6">
                 <div class="p-6">
                     <div class="flex flex-col md:flex-row md:items-start md:justify-between gap-4">
@@ -83,10 +103,12 @@
 
                         <div class="md:text-right">
                             <p class="text-3xl font-bold text-gray-900">{{ $siteSetupProgress['percentage'] }}%</p>
+                            @if ($canOpenSetupStep($siteSetupProgress['next_action']))
                             <a href="{{ $siteSetupProgress['next_action']['url'] }}"
                                class="mt-1 inline-block text-sm text-indigo-600 hover:text-indigo-800 font-semibold">
                                 {{ $siteSetupProgress['next_action']['action'] }}
                             </a>
+                            @endif
                         </div>
                     </div>
 
@@ -94,8 +116,11 @@
 
                     <div class="mt-5 grid grid-cols-1 md:grid-cols-3 gap-3">
                         @foreach ($siteSetupProgress['steps'] as $step)
-                            <a href="{{ $step['url'] }}"
-                               class="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/60 p-4 hover:bg-cyan-50/50">
+                            @php
+                                $stepTag = $canOpenSetupStep($step) ? 'a' : 'div';
+                            @endphp
+                            <{{ $stepTag }} @if ($stepTag === 'a') href="{{ $step['url'] }}" @endif
+                               class="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/60 p-4 {{ $stepTag === 'a' ? 'hover:bg-cyan-50/50' : '' }}">
                                 <span class="font-semibold text-gray-900">{{ $step['label'] }}</span>
 
                                 @if ($step['completed'])
@@ -103,7 +128,7 @@
                                 @else
                                     <x-ui.status-badge status="pending" />
                                 @endif
-                            </a>
+                            </{{ $stepTag }}>
                         @endforeach
                     </div>
                 </div>
@@ -158,18 +183,18 @@
 
                     @if ($site->mikrotikDevices->count() === 0)
                         @if ($canManageOperationalData)
-                            <x-ui.empty-state
+                            <x-ui.empty-state label="Gateways"
                                 title="No MikroTik added yet"
                                 message="Add your main MikroTik gateway, then use Test Connection before running Scan for APs."
                                 action="Add First MikroTik"
                                 :href="route('mikrotik-devices.create', $site)" />
                         @else
-                            <x-ui.empty-state
+                            <x-ui.empty-state label="Gateways"
                                 title="No MikroTik added yet"
                                 message="Ask an owner or admin to add the first gateway before scans can run." />
                         @endif
                     @else
-                        <div class="overflow-x-auto">
+                        <div class="macho-table macho-table-stacked">
                             <table class="min-w-full text-sm">
                                 <thead>
                                 <tr class="border-b">
@@ -186,9 +211,9 @@
                                 <tbody>
                                 @foreach ($site->mikrotikDevices as $device)
                                     <tr class="border-b">
-                                        <td class="py-3 font-semibold">{{ $device->name }}</td>
+                                        <td data-label="Name" class="py-3 font-semibold">{{ $device->name }}</td>
 
-                                        <td class="py-3">
+                                        <td data-label="Actions" class="py-3">
                                             @if ($canRunOperationalActions)
                                                 <div class="flex gap-2">
                                                     <form method="POST" action="{{ route('mikrotik-devices.test', [$site, $device]) }}">
@@ -208,21 +233,28 @@
                                                         Scan for APs
                                                     </button>
                                                     </form>
+
+                                                    @if ($canManageOperationalData)
+                                                        <a href="{{ route('mikrotik-devices.edit', [$site, $device]) }}"
+                                                           class="px-3 py-2 bg-gray-100 text-gray-800 border border-gray-300 rounded-md text-xs font-semibold hover:bg-gray-200">
+                                                            Edit
+                                                        </a>
+                                                    @endif
                                                 </div>
                                             @else
                                                 <span class="text-xs text-gray-500">Read only</span>
                                             @endif
                                         </td>
 
-                                        <td class="py-3">
+                                        <td data-label="Host" class="py-3">
                                             {{ $device->host }}:{{ $device->ssh_port }}
                                         </td>
 
-                                        <td class="py-3">
+                                        <td data-label="Connection" class="py-3">
                                             {{ strtoupper($device->connection_type) }}
                                         </td>
 
-                                        <td class="py-3">
+                                        <td data-label="Status" class="py-3">
                                             @if ($device->status === 'online')
                                                 <x-ui.status-badge status="online" />
                                             @elseif ($device->status === 'offline')
@@ -232,7 +264,7 @@
                                             @endif
                                         </td>
 
-                                        <td class="py-3 min-w-72">
+                                        <td data-label="Monitoring" class="py-3 min-w-72">
                                             <div class="space-y-2">
                                                 <div class="flex flex-wrap items-center gap-2">
                                                     @if ($device->monitoring_enabled)
@@ -293,7 +325,7 @@
                                                             @method('PATCH')
                                                             <input type="hidden" name="monitoring_action" value="update_interval">
 
-                                                            <select name="scan_interval_minutes"
+                                                            <select name="scan_interval_minutes" aria-label="Scan interval for {{ $device->name }}"
                                                                     class="border-gray-300 rounded-md text-xs">
                                                                 @foreach ([15 => '15 min', 30 => '30 min', 60 => '60 min', 360 => '6 hours', 720 => '12 hours', 1440 => '24 hours'] as $minutes => $label)
                                                                     <option value="{{ $minutes }}" @selected((int) ($device->scan_interval_minutes ?? 60) === $minutes)>
@@ -312,7 +344,7 @@
                                             </div>
                                         </td>
 
-                                        <td class="py-3">
+                                        <td data-label="Last Scan" class="py-3">
                                             {{ $device->last_scan_at ? $device->last_scan_at->diffForHumans() : 'Never' }}
                                         </td>
                                     </tr>
@@ -376,7 +408,9 @@
                                             @endif
                                         </div>
 
-                                        @if ($canManageOperationalData)
+                                        @if ($canManageOperationalData && ! $continuousMonitoringAllowed)
+                                            <p class="text-xs font-semibold text-slate-600">Upgrade to enable scheduled pull monitoring</p>
+                                        @elseif ($canManageOperationalData)
                                             <div class="flex flex-wrap gap-2">
                                                 <form method="POST" action="{{ route('mikrotik-devices.pull-monitoring.update', [$site, $device]) }}">
                                                     @csrf
@@ -392,7 +426,7 @@
                                                     @csrf
                                                     @method('PATCH')
                                                     <input type="hidden" name="pull_action" value="update_interval">
-                                                    <select name="pull_monitoring_interval_minutes" class="border-gray-300 rounded-md text-xs">
+                                                    <select name="pull_monitoring_interval_minutes" aria-label="Pull monitoring interval for {{ $device->name }}" class="border-gray-300 rounded-md text-xs">
                                                         @foreach ([15 => '15 min', 30 => '30 min', 60 => '60 min', 360 => '6 hours', 1440 => '24 hours'] as $minutes => $label)
                                                             <option value="{{ $minutes }}" @selected((int) ($device->pull_monitoring_interval_minutes ?? 60) === $minutes)>
                                                                 {{ $label }}
@@ -416,6 +450,7 @@
                                         @endif
                                     </div>
 
+                                    @if ($showDeploymentDetails)
                                     <div class="mt-4 rounded-lg border border-slate-200 bg-slate-50 p-4">
                                         <h5 class="text-sm font-bold text-slate-900">Safe dry-run test</h5>
                                         <p class="mt-1 text-sm text-slate-500">
@@ -442,13 +477,14 @@
                                             </label>
                                         </div>
                                     </div>
+                                    @endif
 
                                     <div class="mt-4">
                                         <h5 class="text-sm font-bold text-slate-900">Scheduled pull monitoring runs</h5>
                                         @if ($recentPullRuns->isEmpty())
-                                            <x-ui.empty-state title="No pull runs yet" message="Enable scheduled pull monitoring, then run the scheduler or dry-run command when you are ready." />
+                                            <x-ui.empty-state label="Pull monitoring" title="No pull runs yet" message="Enable scheduled pull monitoring and runs will appear here." />
                                         @else
-                                            <div class="mt-2 overflow-x-auto">
+                                            <div class="macho-table macho-table-stacked mt-2">
                                                 <table class="min-w-full text-xs">
                                                     <thead>
                                                     <tr class="border-b">
@@ -464,13 +500,13 @@
                                                     <tbody>
                                                     @foreach ($recentPullRuns as $run)
                                                         <tr class="border-b">
-                                                            <td class="py-2 pr-3">{{ $run->started_at?->diffForHumans() ?? 'Unknown' }}</td>
-                                                            <td class="py-2 pr-3">{{ ucfirst($run->status) }}</td>
-                                                            <td class="py-2 pr-3">{{ $run->duration_ms !== null ? $run->duration_ms . ' ms' : 'N/A' }}</td>
-                                                            <td class="py-2 pr-3">{{ $run->detected_device_count ?? 'N/A' }}</td>
-                                                            <td class="py-2 pr-3">{{ $run->ap_candidate_count ?? 'N/A' }}</td>
-                                                            <td class="py-2 pr-3">{{ $run->error_message ? \Illuminate\Support\Str::limit($run->error_message, 80) : 'None' }}</td>
-                                                            <td class="py-2 pr-3">
+                                                            <td data-label="Time" class="py-2 pr-3">{{ $run->started_at?->diffForHumans() ?? 'Unknown' }}</td>
+                                                            <td data-label="Status" class="py-2 pr-3">{{ ucfirst($run->status) }}</td>
+                                                            <td data-label="Duration" class="py-2 pr-3">{{ $run->duration_ms !== null ? $run->duration_ms . ' ms' : 'N/A' }}</td>
+                                                            <td data-label="Devices" class="py-2 pr-3">{{ $run->detected_device_count ?? 'N/A' }}</td>
+                                                            <td data-label="AP Candidates" class="py-2 pr-3">{{ $run->ap_candidate_count ?? 'N/A' }}</td>
+                                                            <td data-label="Error" class="py-2 pr-3">{{ $run->error_message ? \Illuminate\Support\Str::limit($run->error_message, 80) : 'None' }}</td>
+                                                            <td data-label="Scan" class="py-2 pr-3">
                                                                 @if ($run->scanResult)
                                                                     <a href="{{ route('scan-results.show', $run->scanResult) }}" class="font-semibold text-indigo-600 hover:text-indigo-800">Open</a>
                                                                 @else
@@ -504,6 +540,7 @@
                             <span class="macho-badge border-cyan-200 bg-cyan-50 text-cyan-700">Read-only push</span>
                         </div>
 
+                        @if ($showDeploymentDetails && $deploymentReadiness)
                         @php
                             $deploymentBadgeStatus = match ($deploymentReadiness['status'] ?? 'not_ready') {
                                 'ready' => 'healthy',
@@ -606,6 +643,7 @@
                                 </div>
                             </div>
                         </section>
+                        @endif
 
                         <div class="space-y-5">
                             @foreach ($site->mikrotikDevices as $device)
@@ -651,14 +689,16 @@
                                                 Last push: {{ $device->last_push_seen_at?->diffForHumans() ?? 'Never' }} · Source IP: {{ $device->last_push_ip ?: 'Unknown' }}
                                             </p>
                                             <p class="mt-2 text-xs text-slate-500">
-                                                Endpoint URL. Public deployments need an APP_URL/domain reachable by the MikroTik; 127.0.0.1 is only useful for local testing.
+                                                Endpoint URL. The MikroTik must be able to reach this address.
                                             </p>
                                             <p class="mt-2 break-all rounded-md bg-slate-50 px-3 py-2 font-mono text-xs text-slate-700">
                                                 {{ $endpointUrl }}
                                             </p>
                                         </div>
 
-                                        @if ($canManageOperationalData)
+                                        @if ($canManageOperationalData && ! $continuousMonitoringAllowed)
+                                            <p class="text-xs font-semibold text-slate-600">Upgrade to enable push monitoring</p>
+                                        @elseif ($canManageOperationalData)
                                             <div class="flex flex-wrap gap-2">
                                                 <form method="POST" action="{{ route('mikrotik-devices.push-monitoring.update', [$site, $device]) }}">
                                                     @csrf
@@ -741,7 +781,7 @@
                                                 </div>
                                             </div>
 
-                                            <div class="mt-4 overflow-x-auto">
+                                            <div class="macho-table macho-table-stacked mt-4">
                                                 <table class="min-w-full text-xs">
                                                     <thead>
                                                     <tr class="border-b">
@@ -753,11 +793,11 @@
                                                     <tbody>
                                                     @foreach ($pushReadiness['checks'] as $check)
                                                         <tr class="border-b">
-                                                            <td class="py-2 pr-3 font-semibold text-slate-900">{{ $check['title'] }}</td>
-                                                            <td class="py-2 pr-3">
+                                                            <td data-label="Check" class="py-2 pr-3 font-semibold text-slate-900">{{ $check['title'] }}</td>
+                                                            <td data-label="Status" class="py-2 pr-3">
                                                                 <x-ui.status-badge :status="$check['status'] === 'pass' ? 'healthy' : ($check['status'] === 'warn' ? 'warning' : 'failed')">{{ ucfirst($check['status']) }}</x-ui.status-badge>
                                                             </td>
-                                                            <td class="py-2 pr-3 text-slate-600">{{ $check['message'] }}</td>
+                                                            <td data-label="What it means" class="py-2 pr-3 text-slate-600">{{ $check['message'] }}</td>
                                                         </tr>
                                                     @endforeach
                                                     </tbody>
@@ -768,7 +808,9 @@
                                                 <div class="rounded-md border border-slate-200 bg-slate-50 p-3">
                                                     <h6 class="text-xs font-bold uppercase tracking-wide text-slate-600">Before going to site</h6>
                                                     <ul class="mt-2 space-y-1 text-xs text-slate-600">
-                                                        <li>Deploy MACHO APP to a public HTTPS URL and set APP_URL to that domain.</li>
+                                                        @if ($showDeploymentDetails)
+                                                            <li>Deploy MACHO APP to a public HTTPS URL and set APP_URL to that domain.</li>
+                                                        @endif
                                                         <li>Confirm the snapshot endpoint is reachable from outside your LAN.</li>
                                                         <li>Generate or rotate the push token, copy it once, and start with heartbeat.</li>
                                                         <li>Use a 5 to 15 minute interval and keep rollback steps ready.</li>
@@ -961,7 +1003,7 @@
                                                             @csrf
                                                             @method('PATCH')
                                                             <input type="hidden" name="trial_action" value="notes">
-                                                            <textarea name="notes" rows="4" class="w-full rounded-md border-slate-300 text-sm" placeholder="Field observations, rollback notes, or operator handoff">{{ old('notes', $fieldTrial?->notes) }}</textarea>
+                                                            <textarea name="notes" aria-label="Trial notes for {{ $device->name }}" rows="4" class="w-full rounded-md border-slate-300 text-sm" placeholder="Field observations, rollback notes, or operator handoff">{{ old('notes', $fieldTrial?->notes) }}</textarea>
                                                             <button type="submit" class="mt-2 rounded-md border border-cyan-300 bg-white px-3 py-2 text-xs font-semibold text-cyan-900 hover:bg-cyan-100">Save notes</button>
                                                         </form>
                                                     @else
@@ -981,7 +1023,7 @@
                                                         <span class="macho-badge border-emerald-200 bg-emerald-50 text-emerald-700">Safe default</span>
                                                     </div>
                                                     <p class="mt-1 text-xs text-slate-500">Safest and smallest read-only script. Start here, then move to the full snapshot only after manual review.</p>
-                                                    <textarea readonly class="mt-2 h-64 w-full rounded-md border-slate-300 bg-slate-950 p-3 font-mono text-xs text-slate-100">{{ $scriptBundle['basic_script'] ?? '' }}</textarea>
+                                                    <textarea readonly aria-label="Basic heartbeat script" class="mt-2 h-64 w-full rounded-md border-slate-300 bg-slate-950 p-3 font-mono text-xs text-slate-100">{{ $scriptBundle['basic_script'] ?? '' }}</textarea>
                                                 </section>
 
                                                 <section>
@@ -990,13 +1032,13 @@
                                                         <span class="macho-badge border-amber-200 bg-amber-50 text-amber-700">Beta / manual review</span>
                                                     </div>
                                                     <p class="mt-1 text-xs text-slate-500">Collects read-only interface, bridge host, ARP, and DHCP lease evidence for historical observations. This has not been field-tested from this screen yet.</p>
-                                                    <textarea readonly class="mt-2 h-96 w-full rounded-md border-slate-300 bg-slate-950 p-3 font-mono text-xs text-slate-100">{{ $scriptBundle['full_script'] ?? '' }}</textarea>
+                                                    <textarea readonly aria-label="RouterOS v7 full snapshot script" class="mt-2 h-96 w-full rounded-md border-slate-300 bg-slate-950 p-3 font-mono text-xs text-slate-100">{{ $scriptBundle['full_script'] ?? '' }}</textarea>
                                                 </section>
 
                                                 <section>
                                                     <h5 class="text-sm font-bold text-slate-900">Optional scheduler example</h5>
                                                     <p class="mt-1 text-xs text-slate-500">Manual only. Recommended push interval is 5 to 15 minutes. MACHO APP never creates this scheduler on the router.</p>
-                                                    <textarea readonly class="mt-2 h-24 w-full rounded-md border-slate-300 bg-slate-50 p-3 font-mono text-xs text-slate-700">{{ $scriptBundle['scheduler_snippet'] ?? '' }}</textarea>
+                                                    <textarea readonly aria-label="Optional scheduler example" class="mt-2 h-24 w-full rounded-md border-slate-300 bg-slate-50 p-3 font-mono text-xs text-slate-700">{{ $scriptBundle['scheduler_snippet'] ?? '' }}</textarea>
                                                 </section>
                                             </div>
                                         </div>
@@ -1028,9 +1070,9 @@
                                             <p class="mt-1 text-xs text-slate-500">Raw snapshot history is stored for audit and device-observation updates. Tokens and passwords are never shown here.</p>
 
                                             @if ($recentPushSnapshots->isEmpty())
-                                                <x-ui.empty-state title="No push snapshots yet" message="Generate a token, manually install the RouterOS script, then wait for the first snapshot POST." />
+                                                <x-ui.empty-state label="Push monitoring" title="No push snapshots yet" message="Generate a token, manually install the RouterOS script, then wait for the first snapshot POST." />
                                             @else
-                                                <div class="mt-2 overflow-x-auto">
+                                                <div class="macho-table macho-table-stacked mt-2">
                                                     <table class="min-w-full text-xs">
                                                         <thead>
                                                         <tr class="border-b">
@@ -1043,10 +1085,10 @@
                                                         <tbody>
                                                         @foreach ($recentPushSnapshots as $snapshot)
                                                             <tr class="border-b">
-                                                                <td class="py-2 pr-3">{{ $snapshot->received_at?->diffForHumans() ?? 'Unknown' }}</td>
-                                                                <td class="py-2 pr-3">{{ ucfirst($snapshot->status) }}</td>
-                                                                <td class="py-2 pr-3">{{ $snapshot->observations_touched }}</td>
-                                                                <td class="py-2 pr-3">{{ $snapshot->source_ip ?: 'Unknown' }}</td>
+                                                                <td data-label="Received" class="py-2 pr-3">{{ $snapshot->received_at?->diffForHumans() ?? 'Unknown' }}</td>
+                                                                <td data-label="Status" class="py-2 pr-3">{{ ucfirst($snapshot->status) }}</td>
+                                                                <td data-label="Observed" class="py-2 pr-3">{{ $snapshot->observations_touched }}</td>
+                                                                <td data-label="Source IP" class="py-2 pr-3">{{ $snapshot->source_ip ?: 'Unknown' }}</td>
                                                             </tr>
                                                         @endforeach
                                                         </tbody>
@@ -1096,7 +1138,7 @@
                             @endif
                         </div>
                     @else
-                        <div class="overflow-x-auto">
+                        <div class="macho-table macho-table-stacked">
                             <table class="min-w-full text-sm">
                                 <thead>
                                 <tr class="border-b">
@@ -1111,19 +1153,19 @@
                                 <tbody>
                                 @foreach ($site->chains as $chain)
                                     <tr class="border-b">
-                                        <td class="py-3 font-semibold">{{ $chain->name }}</td>
+                                        <td data-label="Chain" class="py-3 font-semibold">{{ $chain->name }}</td>
 
-                                        <td class="py-3">{{ $chain->mikrotikDevice?->name ?? 'N/A' }}</td>
+                                        <td data-label="Source MikroTik" class="py-3">{{ $chain->mikrotikDevice?->name ?? 'N/A' }}</td>
 
-                                        <td class="py-3">{{ $chain->nodes->count() }}</td>
+                                        <td data-label="APs" class="py-3">{{ $chain->nodes->count() }}</td>
 
-                                        <td class="py-3">
+                                        <td data-label="Status" class="py-3">
                                             <span class="px-2 py-1 bg-gray-100 text-gray-700 rounded text-xs">
                                                 {{ ucfirst($chain->status) }}
                                             </span>
                                         </td>
 
-                                        <td class="py-3 text-right">
+                                        <td data-label="Actions" class="py-3 text-right">
                                             <div class="flex justify-end gap-3">
                                                 <a href="{{ route('chains.show', $chain) }}"
                                                    class="text-indigo-600 hover:text-indigo-800 font-semibold">
@@ -1206,9 +1248,9 @@
                     </div>
 
                     @if ($networkFaultEvents->isEmpty())
-                        <x-ui.empty-state title="No open fault intelligence" message="Stored scans, push snapshots, and scheduled pull runs will create conservative check-first hints when patterns appear." />
+                        <x-ui.empty-state label="Fault intelligence" title="No open fault intelligence" message="Stored scans, push snapshots, and scheduled pull runs will create conservative check-first hints when patterns appear." />
                     @else
-                        <div class="macho-table">
+                        <div class="macho-table macho-table-stacked">
                             <table class="min-w-full text-sm">
                                 <thead>
                                 <tr class="border-b">
@@ -1227,21 +1269,21 @@
                                 <tbody>
                                 @foreach ($networkFaultEvents as $event)
                                     <tr class="border-b align-top">
-                                        <td class="py-3"><x-ui.severity-badge :severity="$event->severity" /></td>
-                                        <td class="py-3">{{ $event->mikrotikDevice?->name ?? 'N/A' }}</td>
-                                        <td class="py-3">{{ ucfirst(str_replace('_', ' ', $event->suspected_scope ?? 'unknown')) }}</td>
-                                        <td class="py-3">{{ $event->suspected_interface ?: 'N/A' }}</td>
-                                        <td class="py-3">
+                                        <td data-label="Severity" class="py-3"><x-ui.severity-badge :severity="$event->severity" /></td>
+                                        <td data-label="Gateway" class="py-3">{{ $event->mikrotikDevice?->name ?? 'N/A' }}</td>
+                                        <td data-label="Scope" class="py-3">{{ ucfirst(str_replace('_', ' ', $event->suspected_scope ?? 'unknown')) }}</td>
+                                        <td data-label="Interface" class="py-3">{{ $event->suspected_interface ?: 'N/A' }}</td>
+                                        <td data-label="Suspected Device" class="py-3">
                                             <p class="font-semibold">{{ $event->suspected_device_hostname ?: 'N/A' }}</p>
                                             @if ($event->suspected_device_mac)
                                                 <p class="macho-id mt-1 text-xs">{{ $event->suspected_device_mac }}</p>
                                             @endif
                                         </td>
-                                        <td class="py-3">{{ $event->affected_observation_count }}</td>
-                                        <td class="py-3 max-w-xs">{{ $event->summary }}</td>
-                                        <td class="py-3 max-w-xs">{{ $event->recommendation }}</td>
-                                        <td class="py-3 text-slate-600">{{ $event->last_detected_at?->diffForHumans() ?? 'Unknown' }}</td>
-                                        <td class="py-3 text-right">
+                                        <td data-label="Affected" class="py-3">{{ $event->affected_observation_count }}</td>
+                                        <td data-label="Summary" class="py-3 max-w-xs">{{ $event->summary }}</td>
+                                        <td data-label="Recommendation" class="py-3 max-w-xs">{{ $event->recommendation }}</td>
+                                        <td data-label="Last Detected" class="py-3 text-slate-600">{{ $event->last_detected_at?->diffForHumans() ?? 'Unknown' }}</td>
+                                        <td data-label="Source" class="py-3 text-right">
                                             @if ($event->scanResult)
                                                 <a href="{{ route('scan-results.show', $event->scanResult) }}" class="font-semibold text-indigo-600 hover:text-indigo-800">
                                                     Scan #{{ $event->scanResult->id }}
@@ -1306,13 +1348,20 @@
                                 <x-ui.status-badge :status="$faultAlertRuleEnabled ? 'active' : 'disabled'" />
                             </div>
 
-                            @if ($canManageOperationalData)
+                            @if (! $alertsAllowed)
+                                <p class="text-sm text-slate-600">Alerts are not included in your current plan. Upgrade to Growth ISP to receive fault alerts.</p>
+                            @elseif ($canManageOperationalData)
+                                @php
+                                    $ruleFailed = $errors->any() && session()->hasOldInput('min_severity');
+                                    $ruleChannels = $ruleFailed ? array_filter((array) old('channels', []), 'is_string') : $faultAlertChannels;
+                                    $ruleScopes = $ruleFailed ? array_filter((array) old('scopes', []), 'is_string') : $faultAlertScopes;
+                                @endphp
                                 <form method="POST" action="{{ route('sites.fault-notification-rule.update', $site) }}" class="space-y-4">
                                     @csrf
                                     @method('PATCH')
 
                                     <label class="flex items-center gap-2 text-sm font-semibold text-slate-800">
-                                        <input type="checkbox" name="enabled" value="1" class="rounded border-slate-300" @checked($faultAlertRuleEnabled)>
+                                        <input type="checkbox" name="enabled" value="1" class="rounded border-slate-300" @checked($ruleFailed ? (bool) old('enabled') : $faultAlertRuleEnabled)>
                                         Enable fault alerts
                                     </label>
 
@@ -1321,19 +1370,19 @@
                                             <span class="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">Minimum severity</span>
                                             <select name="min_severity" class="w-full rounded-md border-slate-300 text-sm">
                                                 @foreach (['info' => 'Info', 'low' => 'Low', 'medium' => 'Medium', 'high' => 'High', 'critical' => 'Critical'] as $value => $label)
-                                                    <option value="{{ $value }}" @selected($faultAlertMinSeverity === $value)>{{ $label }}</option>
+                                                    <option value="{{ $value }}" @selected(($ruleFailed ? old('min_severity') : $faultAlertMinSeverity) === $value)>{{ $label }}</option>
                                                 @endforeach
                                             </select>
                                         </label>
 
                                         <label class="block">
                                             <span class="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">Cooldown minutes</span>
-                                            <input type="number" name="cooldown_minutes" min="0" max="1440" value="{{ $faultAlertCooldown }}" class="w-full rounded-md border-slate-300 text-sm">
+                                            <input type="number" name="cooldown_minutes" min="0" max="1440" value="{{ $ruleFailed && is_scalar(old('cooldown_minutes')) ? old('cooldown_minutes') : ($ruleFailed ? '' : $faultAlertCooldown) }}" class="w-full rounded-md border-slate-300 text-sm">
                                         </label>
                                     </div>
 
                                     <label class="flex items-center gap-2 text-sm font-semibold text-slate-800">
-                                        <input type="checkbox" name="notify_resolved" value="1" class="rounded border-slate-300" @checked($faultAlertNotifyResolved)>
+                                        <input type="checkbox" name="notify_resolved" value="1" class="rounded border-slate-300" @checked($ruleFailed ? (bool) old('notify_resolved') : $faultAlertNotifyResolved)>
                                         Notify when fault appears resolved
                                     </label>
 
@@ -1342,7 +1391,7 @@
                                         <div class="grid gap-2 sm:grid-cols-2">
                                             @foreach ($faultAlertChannelLabels as $value => $label)
                                                 <label class="flex items-center gap-2 text-sm text-slate-700">
-                                                    <input type="checkbox" name="channels[]" value="{{ $value }}" class="rounded border-slate-300" @checked(in_array($value, $faultAlertChannels, true))>
+                                                    <input type="checkbox" name="channels[]" value="{{ $value }}" class="rounded border-slate-300" @checked(in_array($value, $ruleChannels, true))>
                                                     {{ $label }}
                                                 </label>
                                             @endforeach
@@ -1354,7 +1403,7 @@
                                         <div class="grid gap-2 sm:grid-cols-2">
                                             @foreach ($faultAlertScopeLabels as $value => $label)
                                                 <label class="flex items-center gap-2 text-sm text-slate-700">
-                                                    <input type="checkbox" name="scopes[]" value="{{ $value }}" class="rounded border-slate-300" @checked(in_array($value, $faultAlertScopes, true))>
+                                                    <input type="checkbox" name="scopes[]" value="{{ $value }}" class="rounded border-slate-300" @checked(in_array($value, $ruleScopes, true))>
                                                     {{ $label }}
                                                 </label>
                                             @endforeach
@@ -1380,9 +1429,9 @@
                             <p class="mt-1 text-xs text-slate-500">Sent, suppressed, failed, and placeholder deliveries for this site.</p>
 
                             @if ($faultAlertDeliveries->isEmpty())
-                                <x-ui.empty-state title="No fault alert deliveries yet" message="Fault intelligence events that match the rule will appear here after evaluation." />
+                                <x-ui.empty-state label="Fault alerts" title="No fault alert deliveries yet" message="Fault intelligence events that match the rule will appear here after evaluation." />
                             @else
-                                <div class="macho-table mt-3">
+                                <div class="macho-table macho-table-stacked mt-3">
                                     <table class="min-w-full text-xs">
                                         <thead>
                                         <tr class="border-b">
@@ -1399,19 +1448,19 @@
                                         <tbody>
                                         @foreach ($faultAlertDeliveries as $delivery)
                                             <tr class="border-b align-top">
-                                                <td class="py-2 pr-3"><x-ui.status-badge :status="$delivery->status" /></td>
-                                                <td class="py-2 pr-3"><x-ui.severity-badge :severity="$delivery->severity" /></td>
-                                                <td class="py-2 pr-3 max-w-48">
+                                                <td data-label="Status" class="py-2 pr-3"><x-ui.status-badge :status="$delivery->status" /></td>
+                                                <td data-label="Severity" class="py-2 pr-3"><x-ui.severity-badge :severity="$delivery->severity" /></td>
+                                                <td data-label="Fault" class="py-2 pr-3 max-w-48">
                                                     <p class="font-semibold">{{ $delivery->title }}</p>
                                                     <p class="mt-1 text-slate-500">{{ ucfirst(str_replace('_', ' ', $delivery->delivery_type)) }}</p>
                                                 </td>
-                                                <td class="py-2 pr-3">{{ $faultAlertChannelLabels[$delivery->channel] ?? $delivery->channel }}</td>
-                                                <td class="py-2 pr-3">{{ $delivery->recipient ?: 'N/A' }}</td>
-                                                <td class="py-2 pr-3 text-slate-600">
+                                                <td data-label="Channel" class="py-2 pr-3">{{ $faultAlertChannelLabels[$delivery->channel] ?? $delivery->channel }}</td>
+                                                <td data-label="Recipient" class="py-2 pr-3">{{ $delivery->recipient ?: 'N/A' }}</td>
+                                                <td data-label="Sent / Suppressed / Failed" class="py-2 pr-3 text-slate-600">
                                                     {{ $delivery->sent_at?->diffForHumans() ?? $delivery->failed_at?->diffForHumans() ?? $delivery->created_at?->diffForHumans() ?? 'Unknown' }}
                                                 </td>
-                                                <td class="py-2 pr-3">{{ $delivery->suppression_reason ?: $delivery->error_message ?: 'N/A' }}</td>
-                                                <td class="py-2 pr-3 text-right">
+                                                <td data-label="Reason" class="py-2 pr-3">{{ $delivery->suppression_reason ?: $delivery->error_message ?: 'N/A' }}</td>
+                                                <td data-label="Source" class="py-2 pr-3 text-right">
                                                     @if ($delivery->networkFaultEvent?->scanResult)
                                                         <a href="{{ route('scan-results.show', $delivery->networkFaultEvent->scanResult) }}" class="font-semibold text-indigo-600 hover:text-indigo-800">
                                                             Scan #{{ $delivery->networkFaultEvent->scanResult->id }}
@@ -1481,7 +1530,7 @@
                             @endif
                         </div>
                     @else
-                        <div class="overflow-x-auto">
+                        <div class="macho-table macho-table-stacked">
                             <table class="min-w-full text-sm">
                                 <thead>
                                 <tr class="border-b">
@@ -1498,13 +1547,13 @@
                                 <tbody>
                                 @foreach ($recentScans as $scan)
                                     <tr class="border-b">
-                                        <td class="py-3 font-semibold">#{{ $scan->id }}</td>
-                                        <td class="py-3">{{ $scan->mikrotikDevice?->name ?? 'N/A' }}</td>
-                                        <td class="py-3">{{ ucfirst($scan->scan_status) }}</td>
-                                        <td class="py-3">{{ $scan->detected_devices_count }}</td>
-                                        <td class="py-3">{{ $scan->fault_detections_count }}</td>
-                                        <td class="py-3">{{ $scan->started_at?->diffForHumans() ?? 'N/A' }}</td>
-                                        <td class="py-3 text-right">
+                                        <td data-label="Scan" class="py-3 font-semibold">#{{ $scan->id }}</td>
+                                        <td data-label="MikroTik" class="py-3">{{ $scan->mikrotikDevice?->name ?? 'N/A' }}</td>
+                                        <td data-label="Status" class="py-3">{{ ucfirst($scan->scan_status) }}</td>
+                                        <td data-label="Devices" class="py-3">{{ $scan->detected_devices_count }}</td>
+                                        <td data-label="Faults" class="py-3">{{ $scan->fault_detections_count }}</td>
+                                        <td data-label="Started" class="py-3">{{ $scan->started_at?->diffForHumans() ?? 'N/A' }}</td>
+                                        <td data-label="Action" class="py-3 text-right">
                                             <a href="{{ route('scan-results.show', $scan) }}"
                                                class="text-indigo-600 hover:text-indigo-800 font-semibold">
                                                 View result

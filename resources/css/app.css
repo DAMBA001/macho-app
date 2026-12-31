@@ -2,6 +2,8 @@
 @tailwind components;
 @tailwind utilities;
 
+[x-cloak] { display: none !important; }
+
 @layer base {
     html { @apply bg-[#07111f]; overflow-x: hidden; }
     body { @apply bg-[#07111f] font-sans text-slate-900 antialiased; }
@@ -58,8 +60,8 @@
     .macho-table { @apply max-w-full overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm; -webkit-overflow-scrolling: touch; overscroll-behavior-inline: contain; }
     .macho-table > table { @apply min-w-[44rem] divide-y divide-slate-100; }
     .macho-table thead { @apply bg-slate-950 text-white; }
-    .macho-table th { @apply px-4 py-3 text-left text-[11px] font-black uppercase tracking-[0.14em] text-slate-300; }
-    .macho-table td { @apply px-4 py-3.5 align-middle text-sm text-slate-700; }
+    .macho-table th { @apply px-3 py-3 text-left text-[11px] font-black uppercase tracking-[0.14em] text-slate-300; }
+    .macho-table td { @apply px-3 py-3.5 align-middle text-sm text-slate-700; }
     .macho-table tbody tr { @apply transition hover:bg-cyan-50/60; }
     .macho-table td { overflow-wrap: anywhere; }
     .macho-table .macho-id { @apply whitespace-nowrap font-mono text-xs tracking-tight; overflow-wrap: normal; }
@@ -69,6 +71,7 @@
     .macho-progress-fill { @apply h-full rounded-full bg-gradient-to-r from-cyan-400 via-blue-500 to-violet-500 shadow-[0_0_12px_rgba(139,92,246,.48)]; }
     .macho-app-shell main > .py-8 > .max-w-7xl { @apply px-4 sm:px-6 lg:px-8; }
     .macho-app-shell main input:not([type=checkbox]), .macho-app-shell main select, .macho-app-shell main textarea { @apply rounded-xl border-slate-300 bg-white shadow-sm focus:border-violet-500 focus:ring-violet-500; }
+    .macho-app-shell main textarea.bg-slate-950 { background-color: #020617; }
     .macho-form-label { @apply text-sm font-bold text-slate-700; }
     .macho-form-help { @apply mt-1 text-xs leading-5 text-slate-500; }
     .macho-flash-success { @apply mb-5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-900 shadow-sm; }
@@ -77,6 +80,27 @@
     .macho-app-shell main table:not(.macho-table table) thead tr { @apply border-slate-200; }
     .macho-app-shell main table:not(.macho-table table) th { @apply text-xs font-black uppercase tracking-wide text-slate-500; }
     .macho-app-shell main table:not(.macho-table table) td { @apply text-slate-700; }
+
+    .macho-sidebar { visibility: hidden; transform: translateX(-100%); transition: transform .2s ease, visibility .2s; }
+    .macho-sidebar-open { visibility: visible; transform: translateX(0); transition: transform .2s ease; }
+    .macho-sidebar-link { @apply flex min-h-10 items-center gap-3 rounded-lg px-3 py-2 text-left text-sm font-semibold text-slate-300 transition hover:bg-white/10 hover:text-white lg:min-h-9 lg:py-1.5; }
+    .macho-app-shell main .grid > * { min-width: 0; }
+    .macho-app-shell main [style*="conic-gradient"] { flex-shrink: 0; }
+    .macho-app-shell main select { max-width: 100%; }
+    .macho-content { overflow-x: clip; }
+    .macho-chain-map-scroll { position: relative; }
+    .macho-sidebar-link-active { @apply bg-violet-400/15 font-bold text-white ring-1 ring-violet-300/30; }
+    .macho-brand-mark { background: var(--brand, #0e7490); color: var(--brand-contrast, #ffffff); }
+    .macho-branded .macho-sidebar-brand { box-shadow: inset 0 3px 0 var(--brand); }
+    .macho-branded .macho-sidebar-link-active { background: color-mix(in srgb, var(--brand) 28%, transparent); box-shadow: inset 3px 0 0 var(--brand); }
+    .macho-branded .macho-page-header::after { height: 3px; background: var(--brand); }
+    .macho-branded .macho-sidebar { border-right-color: color-mix(in srgb, var(--brand) 45%, transparent); }
+    .macho-branded .macho-primary-action { background: var(--brand); color: var(--brand-contrast); box-shadow: 0 10px 20px -12px var(--brand); }
+    .macho-branded .macho-primary-action:hover { background: color-mix(in srgb, var(--brand) 88%, #000); }
+
+    @media (min-width: 1024px) {
+        .macho-sidebar { visibility: visible; transform: none; }
+    }
 
     @media (hover: none) {
         .macho-tilt:hover,
@@ -164,4 +188,35 @@
             @apply rotate-90 justify-center py-1;
         }
     }
+}
+
+.macho-table.macho-table-stacked > table { min-width: 0; }
+
+@media (max-width: 1279px) {
+    .macho-table-stacked > table,
+    .macho-table-stacked tbody,
+    .macho-table-stacked tbody tr { display: block; }
+    .macho-table-stacked thead { display: none; }
+    .macho-table-stacked tbody tr { padding: 0.75rem 1rem; }
+    .macho-table-stacked tbody tr + tr { border-top: 1px solid #e2e8f0; }
+    .macho-table-stacked td { display: block; min-width: 0; max-width: none; padding: 0.25rem 0; text-align: left; white-space: normal; }
+    .macho-table-stacked td > .flex { flex-wrap: wrap; }
+    .macho-table-stacked td > .justify-end { justify-content: flex-start; }
+    .macho-table-stacked td > .truncate { white-space: normal; }
+    .macho-table-stacked .macho-table-actions { justify-content: flex-start; }
+    .macho-table-stacked td:empty { display: none; }
+    .macho-table-stacked td[data-label]::before {
+        content: attr(data-label);
+        display: block;
+        font-size: 10px;
+        font-weight: 800;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: #64748b;
+    }
+}
+
+@media (max-width: 1279px) {
+    .macho-table-matrix tbody tr { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; }
+    .macho-table-matrix td:first-child { flex-basis: 100%; }
 }

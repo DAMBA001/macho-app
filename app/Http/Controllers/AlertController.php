@@ -16,7 +16,8 @@ class AlertController extends Controller
         $account = $request->user()->account;
 
         return view('alerts.index', [
-            'alerts' => $alerts->recentAlerts($account, 100),
+            'alerts' => $alerts->paginatedAlerts($account, config('monitoring.per_page')),
+            'alertStats' => $alerts->stats($account),
             'unreadCount' => $alerts->unreadCount($account),
         ]);
     }

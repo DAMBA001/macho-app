@@ -12,11 +12,12 @@ use App\Models\ScanResult;
 use App\Models\Site;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Concerns\BypassesTenancyOutsideRequests;
 use Tests\TestCase;
 
 class ReportTest extends TestCase
 {
-    use RefreshDatabase;
+    use BypassesTenancyOutsideRequests, RefreshDatabase;
 
     public function test_reports_index_loads_and_reports_link_appears_on_dashboard(): void
     {
@@ -221,7 +222,7 @@ class ReportTest extends TestCase
             'site_id' => $site->id,
             'mikrotik_device_id' => $device->id,
             'scan_result_id' => $scan->id,
-            'mac_address' => 'AA:BB:CC:50:00:'.$scan->id,
+            'mac_address' => sprintf('AA:BB:CC:50:%02X:%02X', ($scan->id >> 8) & 0xFF, $scan->id & 0xFF),
             'vendor' => 'TP-Link',
             'source_bridge' => true,
             'source_dhcp' => true,

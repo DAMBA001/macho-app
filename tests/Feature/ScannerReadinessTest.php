@@ -11,11 +11,12 @@ use App\Models\User;
 use App\Services\ScannerReadinessService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
+use Tests\Concerns\BypassesTenancyOutsideRequests;
 use Tests\TestCase;
 
 class ScannerReadinessTest extends TestCase
 {
-    use RefreshDatabase;
+    use BypassesTenancyOutsideRequests, RefreshDatabase;
 
     public function test_scanner_readiness_page_loads_for_owner_and_admin(): void
     {
@@ -72,6 +73,7 @@ class ScannerReadinessTest extends TestCase
 
         [, $account] = $this->createAccountWithUser('owner');
         $device = $this->createSiteAndDevice($account);
+        $device->update(['host' => '8.8.4.4']);
 
         $result = app(\App\Services\MikrotikScannerService::class)->testConnection($device);
 
@@ -104,7 +106,7 @@ class ScannerReadinessTest extends TestCase
     {
         [$owner] = $this->createAccountWithUser('owner');
 
-        $this->actingAs($owner)
+        $this->actingAs($owner->forceFill(['is_platform_admin' => true]))
             ->get(route('scanner-readiness.index'))
             ->assertOk()
             ->assertSee('Step 1:')

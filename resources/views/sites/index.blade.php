@@ -38,13 +38,13 @@
                 <div class="p-6">
                     @if ($sites->count() === 0)
                         @if ($canManageOperationalData)
-                            <x-ui.empty-state
+                            <x-ui.empty-state label="Sites"
                                 title="No sites yet"
                                 message="Create your first site, then add a MikroTik gateway and run Scan for APs to detect access points and connected devices."
                                 action="Open Guided Setup"
                                 :href="route('setup.index')" />
                         @else
-                            <x-ui.empty-state
+                            <x-ui.empty-state label="Sites"
                                 title="No sites yet"
                                 message="Ask an owner or admin to create the first site before monitoring can begin." />
                         @endif
@@ -63,7 +63,7 @@
                             @endif
                         </div>
 
-                        <div class="macho-table overflow-x-auto">
+                        <div class="macho-table macho-table-stacked overflow-x-auto">
                             <table class="min-w-full text-sm">
                                 <thead class="bg-slate-50">
                                 <tr class="border-b">
@@ -77,19 +77,19 @@
                                 <tbody>
                                 @foreach ($sites as $site)
                                     <tr class="border-b hover:bg-slate-50">
-                                        <td class="py-3 px-3 font-semibold">
+                                        <td data-label="Site Name" class="py-3 px-3 font-semibold">
                                             {{ $site->name }}
                                         </td>
 
-                                        <td class="py-3">
+                                        <td data-label="Location" class="py-3">
                                             {{ $site->location ?? '—' }}
                                         </td>
 
-                                        <td class="py-3">
+                                        <td data-label="Status" class="py-3">
                                             <x-ui.status-badge :status="$site->status" />
                                         </td>
 
-                                        <td class="py-3 text-right">
+                                        <td data-label="Actions" class="py-3 text-right">
                                             <div class="macho-table-actions">
                                                 <a href="{{ route('sites.show', $site) }}"
                                                    class="macho-inline-link">
@@ -100,6 +100,11 @@
                                                     <a href="{{ route('mikrotik-devices.create', $site) }}"
                                                        class="macho-inline-link">
                                                         Add MikroTik
+                                                    </a>
+
+                                                    <a href="{{ route('sites.edit', $site) }}"
+                                                       class="macho-inline-link">
+                                                        Edit
                                                     </a>
                                                 @endif
                                             </div>
@@ -112,6 +117,8 @@
                     @endif
                 </div>
             </div>
+
+            <x-ui.pagination :items="$sites" />
 
             <div class="mt-6">
                 <a href="{{ route('dashboard') }}"

@@ -12,6 +12,12 @@ class FaultDetectionService
 {
     public function detectForScan(ScanResult $scanResult): Collection
     {
+        if ($scanResult->scan_status !== 'success') {
+            return collect();
+        }
+
+        app(AccessPointStatusService::class)->updateFromScan($scanResult);
+
         $chains = Chain::where('account_id', $scanResult->account_id)
             ->where('site_id', $scanResult->site_id)
             ->where('mikrotik_device_id', $scanResult->mikrotik_device_id)
@@ -31,6 +37,7 @@ class FaultDetectionService
             ->where('mikrotik_device_id', $chain->mikrotik_device_id)
             ->where('scan_status', 'success')
             ->latest()
+            ->latest('id')
             ->first();
 
         if (! $scanResult) {
@@ -70,7 +77,35 @@ class FaultDetectionService
             }
         }
 
+        $openFaults = FaultDetection::where('account_id', $chain->account_id)
+            ->where('chain_id', $chain->id)
+            ->where('status', 'open')
+            ->latest('id')
+            ->get();
+
+        $latestOpen = $openFaults->first();
+
+        if ($latestOpen && $latestOpen->scan_result_id !== null && (int) $latestOpen->scan_result_id > (int) $scanResult->id) {
+            return $latestOpen;
+        }
+
         if ($firstMissingIndex === null) {
+            $this->resolve($openFaults);
+
+            if ($openFaults->isNotEmpty()) {
+                Event::log(
+                    $chain->account_id,
+                    $chain->site_id,
+                    'fault_recovered',
+                    'info',
+                    'Chain fault recovered',
+                    $chain->name . ' is healthy again. All APs in the chain were seen in the latest scan.',
+                    $chain->mikrotik_device_id,
+                    'FaultDetection',
+                    $latestOpen->id
+                );
+            }
+
             return FaultDetection::create([
                 'account_id' => $chain->account_id,
                 'site_id' => $chain->site_id,
@@ -101,6 +136,27 @@ class FaultDetectionService
         if ($firstMissingIndex === 0 && count($affectedApIds) === $nodes->count() - 1) {
             $faultType = 'all_aps_missing';
         }
+
+        $ongoing = $latestOpen
+            && $latestOpen->fault_type === $faultType
+            && (int) $latestOpen->first_missing_ap_id === (int) $firstMissingNode->access_point_id
+            && (int) FaultDetection::where('chain_id', $chain->id)->max('id') === (int) $latestOpen->id
+                ? $latestOpen
+                : null;
+
+        if ($ongoing) {
+            $this->resolve($openFaults->reject(fn (FaultDetection $fault) => $fault->is($ongoing)));
+            $ongoing->update([
+                'scan_result_id' => $scanResult->id,
+                'last_working_ap_id' => $lastWorkingNode?->access_point_id,
+                'affected_ap_ids_json' => $affectedApIds,
+                'suggested_action' => $this->suggestedAction($lastWorkingNode?->accessPoint?->name, $firstMissingNode->accessPoint->name),
+            ]);
+
+            return $ongoing;
+        }
+
+        $this->resolve($openFaults);
 
         $faultDetection = FaultDetection::create([
             'account_id' => $chain->account_id,
@@ -133,6 +189,15 @@ class FaultDetectionService
         app(AlertService::class)->createFromEvent($event);
 
         return $faultDetection;
+    }
+
+    private function resolve(Collection $faults): void
+    {
+        if ($faults->isEmpty()) {
+            return;
+        }
+
+        FaultDetection::whereKey($faults->pluck('id')->all())->update(['status' => 'resolved']);
     }
 
     private function suggestedAction(?string $lastWorkingApName, string $firstMissingApName): string

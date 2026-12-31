@@ -1,0 +1,122 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  php:
+    name: PHP tests (PostgreSQL)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: macho_test
+          POSTGRES_USER: macho
+          POSTGRES_PASSWORD: macho
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U macho -d macho_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    # These override the SQLite defaults in phpunit.xml.
+    env:
+      DB_CONNECTION: pgsql
+      DB_HOST: 127.0.0.1
+      DB_PORT: 5432
+      DB_DATABASE: macho_test
+      DB_USERNAME: macho
+      DB_PASSWORD: macho
+      DB_URL: ''
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: bcmath, curl, gd, intl, mbstring, pdo_pgsql, pdo_sqlite, xml, zip
+          coverage: none
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Validate composer.json
+        run: composer validate --no-check-publish --no-check-all
+
+      - name: Cache Composer packages
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/composer
+          key: composer-${{ hashFiles('composer.lock') }}
+          restore-keys: composer-
+
+      - name: Install Composer dependencies
+        run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: Prepare environment
+        run: |
+          cp .env.example .env
+          php artisan key:generate
+
+      - name: Build frontend assets
+        run: |
+          npm ci
+          npm run build
+
+      - name: Check migrations
+        run: |
+          php artisan migrate:fresh --force
+          php artisan migrate:rollback --force
+          php artisan migrate --force
+
+      - name: Run PHP tests
+        run: php artisan test
+
+      - name: Audit dependencies
+        run: |
+          composer audit --no-interaction
+          npm audit
+
+  python:
+    name: Python scanner tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Install scanner dependencies
+        run: |
+          if [ -f scanner/requirements.txt ]; then
+            python -m pip install -r scanner/requirements.txt
+          else
+            python -m pip install 'paramiko>=5.1,<6'
+          fi
+
+      - name: Run Python tests
+        run: python -m unittest discover -s scanner -v

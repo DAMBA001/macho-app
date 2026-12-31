@@ -2,6 +2,8 @@
 
 namespace App\Http\Requests\Auth;
 
+use App\Models\User;
+use Database\Seeders\DemoDataSeeder;
 use Illuminate\Auth\Events\Lockout;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -34,15 +36,19 @@ class LoginRequest extends FormRequest
     }
 
     /**
-     * Attempt to authenticate the request's credentials.
+     * Check the credentials without signing the user in.
      *
      * @throws ValidationException
      */
-    public function authenticate(): void
+    public function validateCredentials(): User
     {
         $this->ensureIsNotRateLimited();
 
-        if (! Auth::attempt($this->only('email', 'password'), $this->boolean('remember'))) {
+        $guard = Auth::guard('web');
+        $valid = $guard->validate($this->only('email', 'password'));
+        $user = $valid ? $guard->getLastAttempted() : null;
+
+        if (! $user instanceof User || ! self::maySignIn($user)) {
             RateLimiter::hit($this->throttleKey());
 
             throw ValidationException::withMessages([
@@ -51,6 +57,17 @@ class LoginRequest extends FormRequest
         }
 
         RateLimiter::clear($this->throttleKey());
+
+        return $user;
+    }
+
+    public static function maySignIn(User $user): bool
+    {
+        if ($user->is_active === false) {
+            return false;
+        }
+
+        return ! (app()->environment('production') && Str::lower($user->email) === DemoDataSeeder::DEMO_EMAIL);
     }
 
     /**

@@ -23,13 +23,13 @@
             <div class="macho-card overflow-hidden">
                 <div class="p-6">
                     @if ($scanResults->count() === 0)
-                        <x-ui.empty-state
+                        <x-ui.empty-state label="Scans"
                             title="No scans yet"
                             message="Open a site with a MikroTik gateway and run Scan for APs to detect access points and connected devices."
                             action="Open Sites"
                             :href="route('sites.index')" />
                     @else
-                        <div class="macho-table overflow-x-auto">
+                        <div class="macho-table macho-table-stacked overflow-x-auto">
                             <table class="min-w-full text-sm">
                                 <thead class="bg-slate-50">
                                 <tr class="border-b">
@@ -50,19 +50,19 @@
                                 <tbody>
                                 @foreach ($scanResults as $scanResult)
                                     <tr class="border-b">
-                                        <td class="py-3 font-semibold">#{{ $scanResult->id }}</td>
-                                        <td class="py-3">{{ $scanResult->site?->name ?? 'N/A' }}</td>
-                                        <td class="py-3">{{ $scanResult->mikrotikDevice?->name ?? 'N/A' }}</td>
-                                        <td class="py-3">{{ strtoupper($scanResult->scan_type) }}</td>
-                                        <td class="py-3">
+                                        <td data-label="Scan ID" class="py-3 font-semibold">#{{ $scanResult->id }}</td>
+                                        <td data-label="Site" class="py-3">{{ $scanResult->site?->name ?? 'N/A' }}</td>
+                                        <td data-label="MikroTik" class="py-3">{{ $scanResult->mikrotikDevice?->name ?? 'N/A' }}</td>
+                                        <td data-label="Type" class="py-3">{{ strtoupper($scanResult->scan_type) }}</td>
+                                        <td data-label="Status" class="py-3">
                                             <x-ui.status-badge :status="$scanResult->scan_status" />
                                         </td>
-                                        <td class="py-3">{{ $scanResult->detected_devices_count }}</td>
-                                        <td class="py-3">{{ $scanResult->likely_aps_count }}</td>
-                                        <td class="py-3">{{ $scanResult->fault_detections_count }}</td>
-                                        <td class="py-3">{{ $scanResult->started_at?->format('Y-m-d H:i') ?? 'N/A' }}</td>
-                                        <td class="py-3">{{ $scanResult->finished_at?->format('Y-m-d H:i') ?? 'N/A' }}</td>
-                                        <td class="py-3 text-right">
+                                        <td data-label="Devices" class="py-3">{{ $scanResult->detected_devices_count }}</td>
+                                        <td data-label="Likely APs" class="py-3">{{ $scanResult->likely_aps_count }}</td>
+                                        <td data-label="Faults" class="py-3">{{ $scanResult->fault_detections_count }}</td>
+                                        <td data-label="Started" class="py-3">{{ $scanResult->started_at?->format('Y-m-d H:i') ?? 'N/A' }}</td>
+                                        <td data-label="Finished" class="py-3">{{ $scanResult->finished_at?->format('Y-m-d H:i') ?? 'N/A' }}</td>
+                                        <td data-label="Action" class="py-3 text-right">
                                             <a href="{{ route('scan-results.show', $scanResult) }}"
                                                class="text-indigo-600 hover:text-indigo-800 font-semibold">
                                                 View result
@@ -76,6 +76,8 @@
                     @endif
                 </div>
             </div>
+
+            <x-ui.pagination :items="$scanResults" />
         </div>
     </div>
 </x-app-layout>

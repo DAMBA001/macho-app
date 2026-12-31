@@ -30,7 +30,7 @@ class ChainController extends Controller
         }
 
         return view('chains.index', [
-            'chains' => $chains->get(),
+            'chains' => $chains->latest('id')->paginate(config('monitoring.per_page'))->withQueryString(),
             'site' => $site,
         ]);
     }

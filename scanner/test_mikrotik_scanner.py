@@ -1,6 +1,8 @@
 import io
 import json
+import logging
 import socket
+import threading
 import unittest
 from unittest import mock
 
@@ -22,17 +24,24 @@ class FakeSocket:
         return None
 
 
+HOST_KEY = scanner.paramiko.ECDSAKey.generate()
+OTHER_HOST_KEY = scanner.paramiko.ECDSAKey.generate()
+
+
 class FakeSsh:
-    def __init__(self, responses=None):
+    def __init__(self, responses=None, host_key=HOST_KEY):
         self.responses = responses or {}
         self.connected = False
         self.closed = False
         self.executed_commands = []
+        self.host_key = host_key
+        self.policy = None
 
     def set_missing_host_key_policy(self, policy):
-        return None
+        self.policy = policy
 
     def connect(self, **kwargs):
+        self.policy.missing_host_key(self, kwargs["hostname"], self.host_key)
         self.connected = True
 
     def close(self):
@@ -313,7 +322,7 @@ class OptionalCommandExecutionTest(unittest.TestCase):
         with mock.patch.dict(scanner.READ_ONLY_COMMANDS, unsafe_commands, clear=True), \
                 mock.patch.object(scanner.socket, "create_connection") as create_connection, \
                 mock.patch.object(scanner.paramiko, "SSHClient") as ssh_client:
-            result = scanner.scan_mikrotik("192.0.2.1", 22, "readonly", "testing")
+            result = scanner.scan_mikrotik("192.0.2.1", 22, "readonly", "testing", allow_new_host_key=True)
 
         self.assertFalse(result["success"])
         self.assertEqual("command_validation", result["stage"])
@@ -341,7 +350,7 @@ class OptionalCommandExecutionTest(unittest.TestCase):
                 mock.patch.dict(scanner.OPTIONAL_SAFE_FIELDS, safe_fields, clear=True), \
                 mock.patch.object(scanner.socket, "create_connection", return_value=FakeSocket()), \
                 mock.patch.object(scanner.paramiko, "SSHClient", return_value=ssh):
-            result = scanner.scan_mikrotik("192.0.2.1", 22, "readonly", "testing")
+            result = scanner.scan_mikrotik("192.0.2.1", 22, "readonly", "testing", allow_new_host_key=True)
 
         self.assertTrue(result["success"])
         self.assertEqual(scanner.EVIDENCE_SCHEMA_VERSION, result["evidence_schema_version"])
@@ -361,7 +370,7 @@ class OptionalCommandExecutionTest(unittest.TestCase):
 
         with mock.patch.object(scanner.socket, "create_connection", return_value=FakeSocket()), \
                 mock.patch.object(scanner.paramiko, "SSHClient", return_value=ssh):
-            result = scanner.scan_mikrotik("192.0.2.1", 22, "readonly", "testing")
+            result = scanner.scan_mikrotik("192.0.2.1", 22, "readonly", "testing", allow_new_host_key=True)
 
         self.assertTrue(result["success"])
         self.assertEqual("timed_out", result["source_status"]["hotspot_active"]["status"])
@@ -382,6 +391,118 @@ class OptionalCommandExecutionTest(unittest.TestCase):
             set(statuses),
         )
         self.assertTrue(all(item["status"] == "not_collected" for item in statuses.values()))
+
+
+class FakeSshServer(scanner.paramiko.ServerInterface):
+    def __init__(self, host_key):
+        logging.getLogger("paramiko").setLevel(logging.CRITICAL)
+        self.host_key = host_key
+        self.passwords = []
+        self.executed = threading.Event()
+        self.listener = socket.socket()
+        self.listener.bind(("127.0.0.1", 0))
+        self.listener.listen(5)
+        self.port = self.listener.getsockname()[1]
+        self.thread = threading.Thread(target=self.serve, daemon=True)
+        self.thread.start()
+
+    def serve(self):
+        while True:
+            try:
+                client, _ = self.listener.accept()
+            except OSError:
+                return
+            self.executed.clear()
+            transport = scanner.paramiko.Transport(client)
+            transport.add_server_key(self.host_key)
+            try:
+                transport.start_server(server=self)
+                channel = transport.accept(5)
+                if channel is not None and self.executed.wait(5):
+                    channel.sendall(b"name: edge\n")
+                    channel.send_exit_status(0)
+                    channel.close()
+                transport.join(5)
+            except (EOFError, OSError, scanner.paramiko.SSHException):
+                pass
+            finally:
+                transport.close()
+
+    def stop(self):
+        self.listener.close()
+
+    def get_allowed_auths(self, username):
+        return "password"
+
+    def check_auth_password(self, username, password):
+        self.passwords.append(password)
+        return scanner.paramiko.AUTH_SUCCESSFUL
+
+    def check_channel_request(self, kind, chanid):
+        return scanner.paramiko.OPEN_SUCCEEDED
+
+    def check_channel_exec_request(self, channel, command):
+        self.executed.set()
+        return True
+
+
+class HostKeyPinningTest(unittest.TestCase):
+    def server(self, host_key=HOST_KEY):
+        server = FakeSshServer(host_key)
+        self.addCleanup(server.stop)
+        return server
+
+    def test_missing_pin_is_refused_before_connecting(self):
+        with mock.patch.object(scanner.socket, "create_connection") as create_connection:
+            result = scanner.scan_mikrotik("192.0.2.1", 22, "readonly", "testing")
+
+        self.assertFalse(result["success"])
+        self.assertEqual("host_key", result["stage"])
+        create_connection.assert_not_called()
+
+    def test_invalid_pin_is_refused_before_connecting(self):
+        with mock.patch.object(scanner.socket, "create_connection") as create_connection:
+            result = scanner.scan_mikrotik("192.0.2.1", 22, "readonly", "testing", host_key="ssh-ed25519 AAAA")
+
+        self.assertFalse(result["success"])
+        self.assertEqual("host_key", result["stage"])
+        create_connection.assert_not_called()
+
+    def test_first_connection_reports_observed_key(self):
+        server = self.server()
+        result = scanner.scan_mikrotik("127.0.0.1", server.port, "readonly", "testing", mode="probe", allow_new_host_key=True)
+
+        self.assertTrue(result["success"], result["error"])
+        self.assertEqual(scanner.format_host_key(HOST_KEY), result["host_key"])
+        self.assertNotIn("username", result["connection"])
+
+    def test_matching_pin_connects(self):
+        server = self.server()
+        pinned = scanner.format_host_key(HOST_KEY)
+        result = scanner.scan_mikrotik("127.0.0.1", server.port, "readonly", "testing", mode="probe", host_key=pinned)
+
+        self.assertTrue(result["success"], result["error"])
+        self.assertEqual(["testing"], server.passwords)
+
+    def test_mismatched_pin_never_sends_credentials(self):
+        server = self.server(OTHER_HOST_KEY)
+        pinned = scanner.format_host_key(HOST_KEY)
+        result = scanner.scan_mikrotik("127.0.0.1", server.port, "readonly", "testing", mode="probe", host_key=pinned)
+
+        self.assertFalse(result["success"])
+        self.assertEqual("host_key", result["stage"])
+        self.assertIn("mismatch", result["error"])
+        self.assertIsNone(result["host_key"])
+        self.assertEqual([], server.passwords)
+
+    def test_rsa_pin_connects(self):
+        rsa_key = scanner.paramiko.RSAKey.generate(2048)
+        server = self.server(rsa_key)
+        result = scanner.scan_mikrotik(
+            "127.0.0.1", server.port, "readonly", "testing", mode="probe", host_key=scanner.format_host_key(rsa_key)
+        )
+
+        self.assertTrue(result["success"], result["error"])
 
 
 if __name__ == "__main__":

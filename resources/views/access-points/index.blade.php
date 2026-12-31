@@ -1,4 +1,9 @@
 <x-app-layout>
+    @php
+        $canManageOperationalData = app(\App\Services\RolePermissionService::class)
+            ->canManageOperationalData(auth()->user());
+    @endphp
+
     <x-slot name="header">
         <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
@@ -39,18 +44,18 @@
             <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
                 <div class="macho-kpi">
                     <p class="text-sm text-gray-500">Confirmed APs</p>
-                    <p class="text-3xl font-bold text-gray-900">{{ $accessPoints->count() }}</p>
+                    <p class="text-3xl font-bold text-gray-900">{{ $accessPoints->total() }}</p>
                 </div>
 
                 <div class="macho-kpi">
                     <p class="text-sm text-gray-500">Online</p>
-                    <p class="text-3xl font-bold text-green-700">{{ $accessPoints->where('status', 'online')->count() }}</p>
+                    <p class="text-3xl font-bold text-green-700">{{ $onlineCount }}</p>
                 </div>
 
                 <div class="macho-kpi">
                     <p class="text-sm text-gray-500">Missing / Offline</p>
                     <p class="text-3xl font-bold text-red-700">
-                        {{ $accessPoints->whereIn('status', ['missing', 'offline'])->count() }}
+                        {{ $downCount }}
                     </p>
                 </div>
             </div>
@@ -69,15 +74,15 @@
                     @if ($accessPoints->count() === 0)
                         @if ($canManageOperationalData)
                         <x-ui.empty-state
-                            title="No confirmed APs yet"
+                            label="Access points" title="No confirmed APs yet"
                             message="Run Scan for APs, review confidence and field details, then confirm physical APs into inventory."
                             action="Open Guided Setup"
                             :href="route('setup.index')" />
                         @else
-                            <x-ui.empty-state title="No confirmed APs yet" message="An owner or admin can run a scan and confirm field-verified APs into inventory." />
+                            <x-ui.empty-state label="Access points" title="No confirmed APs yet" message="An owner or admin can run a scan and confirm field-verified APs into inventory." />
                         @endif
                     @else
-                        <div class="macho-table overflow-x-auto">
+                        <div class="macho-table macho-table-stacked overflow-x-auto">
                             <table class="min-w-full text-sm">
                                 <thead class="bg-slate-50">
                                 <tr class="border-b">
@@ -94,20 +99,20 @@
                                 <tbody>
                                 @foreach ($accessPoints as $accessPoint)
                                     <tr class="border-b">
-                                        <td class="py-3 font-semibold">{{ $accessPoint->name }}</td>
+                                        <td data-label="Name" class="py-3 font-semibold">{{ $accessPoint->name }}</td>
 
-                                        <td class="macho-id py-3">{{ $accessPoint->mac_address }}</td>
+                                        <td data-label="MAC Address" class="macho-id py-3">{{ $accessPoint->mac_address }}</td>
 
-                                        <td class="py-3">
+                                        <td data-label="Site" class="py-3">
                                             <a href="{{ route('sites.show', $accessPoint->site) }}"
                                                class="macho-inline-link">
                                                 {{ $accessPoint->site?->name ?? 'N/A' }}
                                             </a>
                                         </td>
 
-                                        <td class="py-3">{{ $accessPoint->mikrotikDevice?->name ?? 'N/A' }}</td>
+                                        <td data-label="MikroTik" class="py-3">{{ $accessPoint->mikrotikDevice?->name ?? 'N/A' }}</td>
 
-                                        <td class="py-3">
+                                        <td data-label="Status" class="py-3">
                                             @if ($accessPoint->status === 'online')
                                                 <x-ui.status-badge status="online" />
                                             @elseif (in_array($accessPoint->status, ['missing', 'offline']))
@@ -117,11 +122,11 @@
                                             @endif
                                         </td>
 
-                                        <td class="py-3">
+                                        <td data-label="Last Seen" class="py-3">
                                             {{ $accessPoint->last_seen_at ? $accessPoint->last_seen_at->diffForHumans() : 'Never' }}
                                         </td>
 
-                                        <td class="py-3 text-right">
+                                        <td data-label="Action" class="py-3 text-right">
                                             <a href="{{ route('access-points.show', $accessPoint) }}"
                                                class="macho-inline-link">
                                                 Open
@@ -136,6 +141,7 @@
                 </div>
             </div>
 
+            <x-ui.pagination :items="$accessPoints" />
         </div>
     </div>
 </x-app-layout>

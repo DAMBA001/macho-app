@@ -15,11 +15,12 @@ use App\Models\Site;
 use App\Models\User;
 use App\Services\FaultDetectionService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Concerns\BypassesTenancyOutsideRequests;
 use Tests\TestCase;
 
 class FaultDetectionTest extends TestCase
 {
-    use RefreshDatabase;
+    use BypassesTenancyOutsideRequests, RefreshDatabase;
 
     public function test_healthy_chain_creates_healthy_no_fault_result(): void
     {
@@ -89,7 +90,7 @@ class FaultDetectionTest extends TestCase
 
         $this->actingAs($user)
             ->post(route('chains.fault-check', $otherChain))
-            ->assertForbidden();
+            ->assertNotFound();
     }
 
     public function test_fault_detection_runs_after_scan_if_chains_exist(): void

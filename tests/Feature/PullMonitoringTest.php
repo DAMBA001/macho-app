@@ -12,11 +12,12 @@ use App\Services\MikrotikPullMonitoringService;
 use App\Services\MikrotikScanParserService;
 use App\Services\MikrotikScannerService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Concerns\BypassesTenancyOutsideRequests;
 use Tests\TestCase;
 
 class PullMonitoringTest extends TestCase
 {
-    use RefreshDatabase;
+    use BypassesTenancyOutsideRequests, RefreshDatabase;
 
     protected function setUp(): void
     {

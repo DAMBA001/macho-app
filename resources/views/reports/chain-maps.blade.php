@@ -13,7 +13,7 @@
     <div class="py-8">
         <div class="max-w-7xl mx-auto sm:px-6 lg:px-8">
             @if ($chains->count() === 0)
-                <x-ui.empty-state
+                <x-ui.empty-state label="Chains"
                     title="No chains yet"
                     message="Confirm APs from a scan result, then build chains to see visual gateway-to-AP maps here." />
             @else
@@ -40,6 +40,8 @@
                     @endforeach
                 </div>
             @endif
+
+            <x-ui.pagination :items="$chains" />
         </div>
     </div>
 </x-app-layout>

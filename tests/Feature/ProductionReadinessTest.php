@@ -5,11 +5,12 @@ namespace Tests\Feature;
 use App\Models\Plan;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
+use Tests\Concerns\BypassesTenancyOutsideRequests;
 use Tests\TestCase;
 
 class ProductionReadinessTest extends TestCase
 {
-    use RefreshDatabase;
+    use BypassesTenancyOutsideRequests, RefreshDatabase;
 
     public function test_health_endpoint_returns_ok(): void
     {
@@ -18,14 +19,13 @@ class ProductionReadinessTest extends TestCase
             ->assertJson([
                 'status' => 'ok',
                 'app' => config('app.name'),
-                'environment' => app()->environment(),
             ])
             ->assertJsonStructure([
                 'status',
                 'app',
-                'environment',
                 'timestamp',
-            ]);
+            ])
+            ->assertJsonMissingPath('environment');
     }
 
     public function test_macho_check_command_runs_without_exposing_secrets(): void

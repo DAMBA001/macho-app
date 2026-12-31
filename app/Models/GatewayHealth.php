@@ -2,11 +2,14 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToAccount;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class GatewayHealth extends Model
 {
+    use BelongsToAccount;
+
     protected $table = 'gateway_health';
     protected $fillable = [
         'account_id',

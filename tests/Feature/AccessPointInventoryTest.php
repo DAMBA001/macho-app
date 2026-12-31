@@ -8,11 +8,12 @@ use App\Models\MikrotikDevice;
 use App\Models\Site;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Concerns\BypassesTenancyOutsideRequests;
 use Tests\TestCase;
 
 class AccessPointInventoryTest extends TestCase
 {
-    use RefreshDatabase;
+    use BypassesTenancyOutsideRequests, RefreshDatabase;
 
     public function test_user_can_view_only_own_access_points_in_inventory(): void
     {
@@ -28,6 +29,23 @@ class AccessPointInventoryTest extends TestCase
         $response->assertOk();
         $response->assertSee($ownAccessPoint->name);
         $response->assertDontSee($otherAccessPoint->name);
+    }
+
+    public function test_the_empty_inventory_renders_for_every_role(): void
+    {
+        [$owner, $account] = $this->createUserAndAccount();
+        $owner->forceFill(['role' => 'owner'])->save();
+        $technician = User::factory()->create(['account_id' => $account->id, 'role' => 'technician', 'email_verified_at' => now()]);
+
+        $this->actingAs($owner)->get(route('access-points.index'))
+            ->assertOk()
+            ->assertSee('No confirmed APs yet')
+            ->assertSee('Open Guided Setup');
+
+        $this->actingAs($technician)->get(route('access-points.index'))
+            ->assertOk()
+            ->assertSee('No confirmed APs yet')
+            ->assertDontSee('Open Guided Setup');
     }
 
     public function test_user_can_open_and_update_own_access_point(): void
@@ -69,7 +87,7 @@ class AccessPointInventoryTest extends TestCase
 
         $this->actingAs($user)
             ->get(route('access-points.show', $otherAccessPoint))
-            ->assertForbidden();
+            ->assertNotFound();
 
         $this->actingAs($user)
             ->patch(route('access-points.update', $otherAccessPoint), [
@@ -78,7 +96,7 @@ class AccessPointInventoryTest extends TestCase
                 'notes' => null,
                 'status' => 'online',
             ])
-            ->assertForbidden();
+            ->assertNotFound();
 
         $this->assertDatabaseHas('access_points', [
             'id' => $otherAccessPoint->id,
@@ -124,14 +142,14 @@ class AccessPointInventoryTest extends TestCase
     {
         $site = Site::create([
             'account_id' => $account->id,
-            'name' => $name . ' Site',
+            'name' => $name.' Site',
             'status' => 'active',
         ]);
 
         $device = MikrotikDevice::create([
             'account_id' => $account->id,
             'site_id' => $site->id,
-            'name' => $name . ' MikroTik',
+            'name' => $name.' MikroTik',
             'host' => '192.168.88.1',
             'ssh_port' => 22,
             'username' => 'admin',

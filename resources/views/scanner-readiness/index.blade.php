@@ -39,10 +39,15 @@
                     <li class="macho-panel-muted"><span class="font-black text-cyan-700">3. Connectivity</span><br>Run Test Connection first. Confirm host, port, VPN/routing, and firewall reachability from this app server.</li>
                     <li class="macho-panel-muted"><span class="font-black text-cyan-700">4. Scan validation</span><br>Compare router identity, interface counts, and AP candidates with the physical installation before confirming anything.</li>
                     <li class="macho-panel-muted"><span class="font-black text-cyan-700">5. Physical order</span><br>Record APs from the gateway outward; do not infer cable or wireless hop order from a MAC address or confidence score.</li>
+                    @if ($showDeploymentDetails)
                     <li class="macho-panel-muted"><span class="font-black text-cyan-700">6. Roll back safely</span><br>Keep mock mode for demos. After the trial, return to <span class="font-mono">MIKROTIK_SCANNER_MODE=mock</span> if real scanning is not continuing.</li>
+                    @else
+                    <li class="macho-panel-muted"><span class="font-black text-cyan-700">6. Roll back safely</span><br>If scanning is not continuing, disable monitoring for the gateway and remove its read-only user on the router.</li>
+                    @endif
                 </ol>
             </div>
 
+            @if ($showDeploymentDetails)
             <div class="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
                 <div class="macho-kpi">
                     <p class="text-sm text-gray-500">Scanner mode</p>
@@ -145,9 +150,29 @@
                 </p>
             </div>
 
+            @else
+            <div class="grid gap-4 md:grid-cols-2">
+                <div class="macho-kpi">
+                    <p class="text-sm text-gray-500">Scanner</p>
+                    <x-ui.status-badge class="mt-3" :status="$checks['available'] ? 'success' : 'warning'">
+                        {{ $checks['available'] ? 'Available' : 'Unavailable' }}
+                    </x-ui.status-badge>
+                    @unless ($checks['available'])
+                        <p class="mt-2 text-xs text-gray-500">Contact support if scans keep failing.</p>
+                    @endunless
+                </div>
+
+                <div class="macho-kpi">
+                    <p class="text-sm text-gray-500">MikroTik gateways</p>
+                    <p class="mt-2 text-2xl font-bold text-gray-900">{{ $gatewayCount }}</p>
+                    <p class="mt-2 text-xs text-gray-500">{{ $gatewayCount > 0 ? 'Run Test Connection from a site page.' : 'Add a gateway before real testing.' }}</p>
+                </div>
+            </div>
+            @endif
+
             <div class="macho-card p-6">
                 <h3 class="font-black text-slate-950">Allowed Read-only Commands</h3>
-                <div class="macho-table mt-4 overflow-x-auto">
+                <div class="macho-table macho-table-stacked mt-4 overflow-x-auto">
                     <table class="min-w-full text-sm">
                         <thead>
                             <tr class="border-b text-left text-gray-500">
@@ -158,8 +183,8 @@
                         <tbody class="divide-y">
                             @foreach ($checks['allowed_commands'] as $key => $command)
                                 <tr>
-                                    <td class="py-3 pr-6 font-semibold text-gray-900">{{ str_replace('_', ' ', $key) }}</td>
-                                    <td class="py-3 font-mono text-gray-700">{{ $command }}</td>
+                                    <td data-label="Check" class="py-3 pr-6 font-semibold text-gray-900">{{ str_replace('_', ' ', $key) }}</td>
+                                    <td data-label="Command" class="py-3 font-mono text-gray-700">{{ $command }}</td>
                                 </tr>
                             @endforeach
                         </tbody>

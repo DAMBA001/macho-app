@@ -13,7 +13,7 @@
     <div class="py-8">
         <div class="max-w-7xl mx-auto sm:px-6 lg:px-8">
             <div class="macho-card overflow-hidden">
-                <div class="macho-table overflow-x-auto">
+                <div class="macho-table macho-table-stacked overflow-x-auto">
                     <table class="min-w-full text-sm">
                         <thead class="bg-slate-50">
                         <tr class="border-b">
@@ -29,13 +29,13 @@
                         <tbody>
                         @forelse ($sites as $site)
                             <tr class="border-b">
-                                <td class="py-3 font-semibold">{{ $site->name }}</td>
-                                <td class="py-3">{{ $site->mikrotik_devices_count }}</td>
-                                <td class="py-3">{{ $site->confirmed_access_points_count }}</td>
-                                <td class="py-3">{{ $site->chains_count }}</td>
-                                <td class="py-3">{{ isset($latestScans[$site->id]) ? \Illuminate\Support\Carbon::parse($latestScans[$site->id])->format('Y-m-d H:i') : 'Never' }}</td>
-                                <td class="py-3">{{ $openFaultCounts[$site->id] ?? 0 }}</td>
-                                <td class="py-3">{{ $unreadAlertCounts[$site->id] ?? 0 }}</td>
+                                <td data-label="Site" class="py-3 font-semibold">{{ $site->name }}</td>
+                                <td data-label="MikroTiks" class="py-3">{{ $site->mikrotik_devices_count }}</td>
+                                <td data-label="Confirmed APs" class="py-3">{{ $site->confirmed_access_points_count }}</td>
+                                <td data-label="Chains" class="py-3">{{ $site->chains_count }}</td>
+                                <td data-label="Latest scan" class="py-3">{{ isset($latestScans[$site->id]) ? \Illuminate\Support\Carbon::parse($latestScans[$site->id])->format('Y-m-d H:i') : 'Never' }}</td>
+                                <td data-label="Open faults" class="py-3">{{ $openFaultCounts[$site->id] ?? 0 }}</td>
+                                <td data-label="Unread alerts" class="py-3">{{ $unreadAlertCounts[$site->id] ?? 0 }}</td>
                             </tr>
                         @empty
                             <tr>
@@ -48,6 +48,8 @@
                     </table>
                 </div>
             </div>
+
+            <x-ui.pagination :items="$sites" />
         </div>
     </div>
 </x-app-layout>

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToAccount;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -9,6 +10,8 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class MikrotikDevice extends Model
 {
+    use BelongsToAccount;
+
     protected $fillable = [
         'account_id',
         'site_id',
@@ -41,9 +44,12 @@ class MikrotikDevice extends Model
         'pull_monitoring_last_status',
         'pull_monitoring_last_error',
         'pull_monitoring_consecutive_failures',
+        'ssh_host_key',
     ];
 
     protected $hidden = [
+        'username',
+        'encrypted_password',
         'push_token_hash',
     ];
 
@@ -66,14 +72,24 @@ class MikrotikDevice extends Model
 
     // ── RELATIONSHIPS ──────────────────────────────────────────
 
-    public function account(): BelongsTo
-    {
-        return $this->belongsTo(Account::class);
-    }
-
     public function site(): BelongsTo
     {
         return $this->belongsTo(Site::class);
+    }
+
+    public function routerConnection(): HasOne
+    {
+        return $this->hasOne(RouterConnection::class);
+    }
+
+    public function networkSessions(): HasMany
+    {
+        return $this->hasMany(NetworkSession::class);
+    }
+
+    public function subscribers(): HasMany
+    {
+        return $this->hasMany(Subscriber::class);
     }
 
     public function scanResults(): HasMany

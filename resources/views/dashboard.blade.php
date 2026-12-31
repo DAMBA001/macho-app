@@ -4,6 +4,27 @@
         $canManageOperationalData = $rolePermissions->canManageOperationalData(auth()->user());
         $canRunOperationalActions = $rolePermissions->canRunOperationalActions(auth()->user());
         $canManageBilling = $rolePermissions->canManageBilling(auth()->user());
+        $canOpenStepUrl = function (?string $url) use ($canManageOperationalData, $canRunOperationalActions): bool {
+            if (! $url) {
+                return false;
+            }
+
+            $path = (string) parse_url($url, PHP_URL_PATH);
+
+            if (str_ends_with($path, '/sites/create') || preg_match('#/sites/\d+/mikrotik-devices/create$#', $path)) {
+                return $canManageOperationalData;
+            }
+
+            if (str_ends_with($path, '/chains/create')) {
+                return $canRunOperationalActions;
+            }
+
+            return true;
+        };
+        $nextActionUrl = $setupProgress['next_action']['url'] ?? route('sites.index');
+        if (! $canOpenStepUrl($nextActionUrl)) {
+            $nextActionUrl = route('sites.index');
+        }
     @endphp
 
     <x-slot name="header">
@@ -27,6 +48,13 @@
         <div class="max-w-7xl mx-auto space-y-6">
             @if (session('success'))<x-ui.alert-banner>{{ session('success') }}</x-ui.alert-banner>@endif
             @if (session('error'))<x-ui.alert-banner tone="danger">{{ session('error') }}</x-ui.alert-banner>@endif
+            @if (($planSummary['subscription_status'] ?? null) === 'trial' && ($planSummary['expires_at'] ?? null))
+                <x-ui.alert-banner tone="warning">Your trial ends {{ $planSummary['expires_at']->diffForHumans() }}.@if ($canManageBilling) <a href="{{ route('billing.index') }}" class="font-bold underline">Review plans</a>@endif</x-ui.alert-banner>
+            @endif
+
+            @includeIf('onboarding.partials.dashboard')
+
+            @includeIf('reporting.partials.dashboard')
 
             <section class="macho-card-dark macho-grid-depth macho-purple-wash macho-tilt">
                 <div class="relative p-6 sm:p-8">
@@ -36,7 +64,7 @@
                             <h3 class="mt-3 text-3xl font-black tracking-tight sm:text-4xl">{{ $setupProgress['next_action']['label'] ?? 'Your network is ready for its next move.' }}</h3>
                             <p class="mt-3 max-w-2xl text-sm leading-6 text-slate-300">MACHO APP keeps discovery, gateway health, AP chains, and faults in one operational view—without writing to your network.</p>
                             <div class="mt-6 flex flex-wrap gap-3">
-                                @if ($canManageOperationalData || $canRunOperationalActions)<a href="{{ $setupProgress['next_action']['url'] ?? route('sites.index') }}" class="macho-primary-action">{{ $setupProgress['next_action']['action'] ?? 'Open sites' }}</a>@endif
+                                @if ($canManageOperationalData || $canRunOperationalActions)<a href="{{ $nextActionUrl }}" class="macho-primary-action">{{ $nextActionUrl === ($setupProgress['next_action']['url'] ?? null) ? ($setupProgress['next_action']['action'] ?? 'Open sites') : 'Open sites' }}</a>@endif
                                 @if (($setupProgress['is_complete'] ?? false) === false && $canManageOperationalData)<a href="{{ route('setup.index') }}" class="macho-dark-action">Open guided setup</a>@endif
                                 <a href="{{ route('alerts.index') }}" class="macho-dark-action">{{ $unreadAlertCount }} unread alerts</a>
                             </div>
@@ -84,10 +112,18 @@
                 <x-ui.card title="Getting Started" subtitle="Finish these milestones to move from account setup to full network visibility.">
                     <div class="grid gap-3 md:grid-cols-2">
                         @foreach ($setupProgress['steps'] as $step)
-                            <a href="{{ $step['url'] }}" class="group flex items-center justify-between gap-4 rounded-xl border border-slate-200 bg-slate-50/70 p-4 transition hover:border-cyan-300 hover:bg-cyan-50">
-                                <div><p class="font-bold text-slate-950">{{ $step['label'] }}</p><p class="mt-1 text-xs text-slate-500">{{ $step['action'] }}</p></div>
-                                <x-ui.status-badge :status="$step['completed'] ? 'completed' : 'pending'" />
-                            </a>
+                            @php($stepOpenable = $canOpenStepUrl($step['url'] ?? null))
+                            @if ($stepOpenable)
+                                <a href="{{ $step['url'] }}" class="group flex items-center justify-between gap-4 rounded-xl border border-slate-200 bg-slate-50/70 p-4 transition hover:border-cyan-300 hover:bg-cyan-50">
+                                    <div><p class="font-bold text-slate-950">{{ $step['label'] }}</p><p class="mt-1 text-xs text-slate-500">{{ $step['action'] }}</p></div>
+                                    <x-ui.status-badge :status="$step['completed'] ? 'completed' : 'pending'" />
+                                </a>
+                            @else
+                                <div class="flex items-center justify-between gap-4 rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+                                    <div><p class="font-bold text-slate-950">{{ $step['label'] }}</p><p class="mt-1 text-xs text-slate-500">{{ $step['action'] }}</p></div>
+                                    <x-ui.status-badge :status="$step['completed'] ? 'completed' : 'pending'" />
+                                </div>
+                            @endif
                         @endforeach
                     </div>
                 </x-ui.card>
@@ -118,7 +154,7 @@
                         <p class="mt-3 text-xs leading-5 text-slate-500">{{ $planSummary['upgrade_recommendation'] ?? 'Open billing to review plan capacity before adding more network assets.' }}</p>
                     </div>
                     @foreach (['sites' => 'Sites', 'mikrotiks' => 'MikroTiks', 'aps' => 'Confirmed APs'] as $key => $label)
-                        <div class="{{ $loop->first ? '' : 'mt-5' }}"><div class="flex justify-between gap-4 text-sm"><span class="font-bold text-slate-800">{{ $label }}</span><span class="text-slate-500">{{ $planSummary[$key]['used'] ?? 0 }} / {{ $planSummary[$key]['max'] ?? 'Unlimited' }}</span></div><x-ui.progress-bar class="mt-2" :value="$planSummary[$key]['percentage'] ?? 0" />@if ($planSummary[$key]['warning'] ?? null)<p class="mt-2 text-xs font-bold text-amber-700">{{ $planSummary[$key]['warning'] }}</p>@endif</div>
+                        <div class="{{ $loop->first ? '' : 'mt-5' }}"><div class="flex justify-between gap-4 text-sm"><span class="font-bold text-slate-800">{{ $label }}</span><span class="text-slate-500">{{ $planSummary[$key]['used'] ?? 0 }} / {{ $planSummary[$key]['max'] ?? 0 }}</span></div><x-ui.progress-bar class="mt-2" :value="$planSummary[$key]['percentage'] ?? 0" />@if ($planSummary[$key]['warning'] ?? null)<p class="mt-2 text-xs font-bold text-amber-700">{{ $planSummary[$key]['warning'] }}</p>@endif</div>
                     @endforeach
                     @if ($canManageBilling)<a href="{{ route('billing.index') }}" class="macho-primary-action mt-6 w-full">Open billing</a>@endif
                 </x-ui.card>
@@ -126,14 +162,14 @@
 
             <div class="grid gap-6 xl:grid-cols-2">
                 <x-ui.table-shell title="Priority alerts" subtitle="Warning and critical conditions needing operator attention.">
-                    @if ($recentHighAlerts->isEmpty())<x-ui.empty-state title="All clear" message="No recent warning or critical alerts are waiting for review." />
+                    @if ($recentHighAlerts->isEmpty())<x-ui.empty-state label="Priority alerts" title="All clear" message="No recent warning or critical alerts are waiting for review." />
                     @else
-                        <div class="macho-table"><table><thead><tr><th>Severity</th><th>Alert</th><th>Site</th><th>Raised</th></tr></thead><tbody>@foreach ($recentHighAlerts as $alert)<tr><td><x-ui.severity-badge :severity="$alert->severity" /></td><td class="font-bold">{{ $alert->title }}</td><td>{{ $alert->site?->name ?? 'N/A' }}</td><td>{{ $alert->created_at->diffForHumans() }}</td></tr>@endforeach</tbody></table></div>
+                        <div class="macho-table macho-table-stacked"><table><thead><tr><th>Severity</th><th>Alert</th><th>Site</th><th>Raised</th></tr></thead><tbody>@foreach ($recentHighAlerts as $alert)<tr><td data-label="Severity" class="whitespace-nowrap"><x-ui.severity-badge :severity="$alert->severity" /></td><td data-label="Alert" class="font-bold">{{ $alert->title }}</td><td data-label="Site">{{ $alert->site?->name ?? 'N/A' }}</td><td data-label="Raised">{{ $alert->created_at->diffForHumans() }}</td></tr>@endforeach</tbody></table></div>
                     @endif
                     <div class="mt-4 flex flex-wrap gap-3"><a href="{{ route('alerts.index') }}" class="macho-secondary-action">Open alerts</a><a href="{{ route('notification-settings.index') }}" class="macho-secondary-action">Notification readiness</a></div>
                 </x-ui.table-shell>
                 <x-ui.table-shell title="Recent Activity" subtitle="A concise operator timeline across the account.">
-                    @if ($recentEvents->isEmpty())<x-ui.empty-state title="No activity yet" message="Tests, scans, confirmations, and fault checks will appear here." />
+                    @if ($recentEvents->isEmpty())<x-ui.empty-state label="Recent activity" title="No activity yet" message="Tests, scans, confirmations, and fault checks will appear here." />
                     @else
                         <div class="space-y-3">@foreach ($recentEvents as $event)<div class="flex gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3"><x-ui.severity-badge :severity="$event->severity" /><div class="min-w-0"><p class="font-bold text-slate-900">{{ $event->title }}</p><p class="mt-1 truncate text-xs text-slate-500">{{ $event->message }}</p></div><p class="ms-auto shrink-0 text-xs text-slate-500">{{ $event->created_at->diffForHumans() }}</p></div>@endforeach</div>
                     @endif

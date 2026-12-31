@@ -16,11 +16,12 @@ use App\Services\FaultDetectionService;
 use App\Services\MikrotikScannerService;
 use App\Services\MikrotikScanParserService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Concerns\BypassesTenancyOutsideRequests;
 use Tests\TestCase;
 
 class AlertTest extends TestCase
 {
-    use RefreshDatabase;
+    use BypassesTenancyOutsideRequests, RefreshDatabase;
 
     public function test_alerts_page_shows_only_current_account_alerts(): void
     {

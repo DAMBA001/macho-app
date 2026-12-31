@@ -23,11 +23,11 @@
             <div class="macho-card overflow-hidden">
                 <div class="p-6">
                     @if ($events->count() === 0)
-                        <x-ui.empty-state
+                        <x-ui.empty-state label="Activity"
                             title="No activity yet"
                             message="Activity will appear after tests, scans, AP confirmations, and fault checks." />
                     @else
-                        <div class="macho-table overflow-x-auto">
+                        <div class="macho-table macho-table-stacked overflow-x-auto">
                             <table class="min-w-full text-sm">
                                 <thead>
                                 <tr class="border-b">
@@ -44,23 +44,23 @@
                                 <tbody>
                                 @foreach ($events as $event)
                                     <tr class="border-b">
-                                        <td class="py-3">
+                                        <td data-label="Severity" class="py-3">
                                             <x-ui.severity-badge :severity="$event->severity" />
                                         </td>
 
-                                        <td class="py-3 font-semibold">{{ $event->title }}</td>
+                                        <td data-label="Title" class="py-3 font-semibold">{{ $event->title }}</td>
 
-                                        <td class="py-3">{{ $event->message }}</td>
+                                        <td data-label="Message" class="py-3">{{ $event->message }}</td>
 
-                                        <td class="py-3">{{ $event->site?->name ?? 'N/A' }}</td>
+                                        <td data-label="Site" class="py-3">{{ $event->site?->name ?? 'N/A' }}</td>
 
-                                        <td class="py-3">{{ $event->mikrotikDevice?->name ?? 'N/A' }}</td>
+                                        <td data-label="MikroTik" class="py-3">{{ $event->mikrotikDevice?->name ?? 'N/A' }}</td>
 
-                                        <td class="py-3">
+                                        <td data-label="Related" class="py-3">
                                             {{ $event->related_type ? $event->related_type . ' #' . $event->related_id : 'N/A' }}
                                         </td>
 
-                                        <td class="py-3">{{ $event->created_at->diffForHumans() }}</td>
+                                        <td data-label="Created" class="py-3">{{ $event->created_at->diffForHumans() }}</td>
                                     </tr>
                                 @endforeach
                                 </tbody>
@@ -69,6 +69,8 @@
                     @endif
                 </div>
             </div>
+
+            <x-ui.pagination :items="$events" />
         </div>
     </div>
 </x-app-layout>

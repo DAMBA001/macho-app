@@ -27,6 +27,29 @@
             <x-input-error :messages="$errors->get('company_name')" class="mt-2" />
         </div>
 
+        <!-- Country -->
+        @php
+            $selectedCountry = old('country_code', $defaultCountry);
+            $selectedCountry = is_string($selectedCountry) && isset($countries[$selectedCountry]) ? $selectedCountry : $defaultCountry;
+            $countryDefaults = collect($countries)->map(fn (array $country) => $country['currency'].' · '.str_replace('_', ' ', $country['timezone']));
+        @endphp
+        <div class="mt-4" x-data="{ country: @js($selectedCountry), defaults: @js($countryDefaults) }">
+            <x-input-label for="country_code" :value="__('Country')" />
+            <select id="country_code" name="country_code" required autocomplete="country"
+                    x-model="country"
+                    aria-describedby="country_code_help"
+                    class="mt-1 block w-full rounded-md border-slate-300 shadow-sm focus:border-cyan-500 focus:ring-cyan-500">
+                @foreach ($countries as $code => $country)
+                    <option value="{{ $code }}" @selected($selectedCountry === $code)>{{ $country['name'] }}</option>
+                @endforeach
+            </select>
+            <p id="country_code_help" class="mt-1 text-xs text-slate-500">
+                {{ __('Currency and timezone:') }}
+                <span x-text="defaults[country]">{{ $countryDefaults[$selectedCountry] ?? '' }}</span>
+            </p>
+            <x-input-error :messages="$errors->get('country_code')" class="mt-2" />
+        </div>
+
         <!-- Phone -->
         <div class="mt-4">
             <x-input-label for="phone" :value="__('Phone Number')" />

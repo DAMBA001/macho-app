@@ -17,7 +17,7 @@
     <div class="py-8">
         <div class="max-w-7xl mx-auto sm:px-6 lg:px-8">
             <div class="macho-card overflow-hidden">
-                <div class="macho-table overflow-x-auto">
+                <div class="macho-table macho-table-stacked overflow-x-auto">
                     <table class="min-w-full text-sm">
                         <thead class="bg-slate-50">
                         <tr class="border-b">
@@ -35,15 +35,15 @@
                         <tbody>
                         @forelse ($accessPoints as $accessPoint)
                             <tr class="border-b">
-                                <td class="py-3 font-semibold">{{ $accessPoint->name }}</td>
-                                <td class="py-3 font-mono">{{ $accessPoint->mac_address }}</td>
-                                <td class="py-3">{{ $accessPoint->vendor ?? 'N/A' }}</td>
-                                <td class="py-3">{{ $accessPoint->site?->name ?? 'N/A' }}</td>
-                                <td class="py-3">{{ $accessPoint->mikrotikDevice?->name ?? 'N/A' }}</td>
-                                <td class="py-3"><x-ui.status-badge :status="$accessPoint->status" /></td>
-                                <td class="py-3">{{ $accessPoint->location ?? 'N/A' }}</td>
-                                <td class="py-3">{{ $accessPoint->first_seen_at?->format('Y-m-d H:i') ?? 'N/A' }}</td>
-                                <td class="py-3">{{ $accessPoint->last_seen_at?->format('Y-m-d H:i') ?? 'N/A' }}</td>
+                                <td data-label="AP name" class="py-3 font-semibold">{{ $accessPoint->name }}</td>
+                                <td data-label="MAC" class="py-3 font-mono">{{ $accessPoint->mac_address }}</td>
+                                <td data-label="Vendor" class="py-3">{{ $accessPoint->vendor ?? 'N/A' }}</td>
+                                <td data-label="Site" class="py-3">{{ $accessPoint->site?->name ?? 'N/A' }}</td>
+                                <td data-label="Source MikroTik" class="py-3">{{ $accessPoint->mikrotikDevice?->name ?? 'N/A' }}</td>
+                                <td data-label="Status" class="py-3"><x-ui.status-badge :status="$accessPoint->status" /></td>
+                                <td data-label="Location" class="py-3">{{ $accessPoint->location ?? 'N/A' }}</td>
+                                <td data-label="First seen" class="py-3">{{ $accessPoint->first_seen_at?->format('Y-m-d H:i') ?? 'N/A' }}</td>
+                                <td data-label="Last seen" class="py-3">{{ $accessPoint->last_seen_at?->format('Y-m-d H:i') ?? 'N/A' }}</td>
                             </tr>
                         @empty
                             <tr>
@@ -56,6 +56,8 @@
                     </table>
                 </div>
             </div>
+
+            <x-ui.pagination :items="$accessPoints" />
         </div>
     </div>
 </x-app-layout>

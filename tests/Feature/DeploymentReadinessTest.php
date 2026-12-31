@@ -9,11 +9,12 @@ use App\Models\User;
 use App\Services\DeploymentReadinessService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
+use Tests\Concerns\BypassesTenancyOutsideRequests;
 use Tests\TestCase;
 
 class DeploymentReadinessTest extends TestCase
 {
-    use RefreshDatabase;
+    use BypassesTenancyOutsideRequests, RefreshDatabase;
 
     public function test_deployment_readiness_reports_local_app_url_not_ready(): void
     {
@@ -77,7 +78,7 @@ class DeploymentReadinessTest extends TestCase
             'push_token_hash' => 'hashed-secret-should-not-render',
         ]);
 
-        $this->actingAs($user)
+        $this->actingAs($user->forceFill(['is_platform_admin' => true]))
             ->get(route('sites.show', $site) . '#push-snapshot-monitoring')
             ->assertOk()
             ->assertSee('Public HTTPS deployment readiness')

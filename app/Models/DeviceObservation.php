@@ -2,11 +2,14 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToAccount;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class DeviceObservation extends Model
 {
+    use BelongsToAccount;
+
     protected $fillable = [
         'account_id',
         'site_id',
@@ -35,11 +38,6 @@ class DeviceObservation extends Model
         'first_seen_at' => 'datetime',
         'last_seen_at' => 'datetime',
     ];
-
-    public function account(): BelongsTo
-    {
-        return $this->belongsTo(Account::class);
-    }
 
     public function site(): BelongsTo
     {

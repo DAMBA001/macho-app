@@ -16,11 +16,12 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
+use Tests\Concerns\BypassesTenancyOutsideRequests;
 use Tests\TestCase;
 
 class SecurityHardeningTest extends TestCase
 {
-    use RefreshDatabase;
+    use BypassesTenancyOutsideRequests, RefreshDatabase;
 
     public function test_viewer_cannot_post_patch_or_delete_key_operational_actions(): void
     {
@@ -112,11 +113,11 @@ class SecurityHardeningTest extends TestCase
         $otherAlert = $this->createAlert($otherAccount, $otherSite, $otherDevice, 'Other Alert');
         $this->createFault($otherAccount, $otherSite, $otherDevice, $otherScan, $otherChain, 'Other Fault Action');
 
-        $this->actingAs($owner)->get(route('sites.show', $otherSite))->assertForbidden();
-        $this->actingAs($owner)->get(route('scan-results.show', $otherScan))->assertForbidden();
-        $this->actingAs($owner)->get(route('access-points.show', $otherAccessPoint))->assertForbidden();
-        $this->actingAs($owner)->get(route('chains.show', $otherChain))->assertForbidden();
-        $this->actingAs($owner)->post(route('alerts.read', $otherAlert))->assertForbidden();
+        $this->actingAs($owner)->get(route('sites.show', $otherSite))->assertNotFound();
+        $this->actingAs($owner)->get(route('scan-results.show', $otherScan))->assertNotFound();
+        $this->actingAs($owner)->get(route('access-points.show', $otherAccessPoint))->assertNotFound();
+        $this->actingAs($owner)->get(route('chains.show', $otherChain))->assertNotFound();
+        $this->actingAs($owner)->post(route('alerts.read', $otherAlert))->assertNotFound();
 
         $this->actingAs($owner)->get(route('reports.access-points'))->assertOk()->assertDontSee('Other AP');
         $this->actingAs($owner)->get(route('reports.scans'))->assertOk()->assertDontSee('Other Site');
@@ -265,7 +266,7 @@ class SecurityHardeningTest extends TestCase
             'site_id' => $site->id,
             'mikrotik_device_id' => $device->id,
             'name' => $name,
-            'mac_address' => 'AA:BB:CC:90:00:'.str_pad((string) $account->id, 2, '0', STR_PAD_LEFT),
+            'mac_address' => sprintf('AA:BB:CC:90:%02X:%02X', ($account->id >> 8) & 0xFF, $account->id & 0xFF),
             'vendor' => 'TP-Link',
             'location' => 'Pole 1',
             'status' => 'online',

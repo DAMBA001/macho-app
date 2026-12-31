@@ -2,9 +2,8 @@
     @php
         $canRunOperationalActions = app(\App\Services\RolePermissionService::class)
             ->canRunOperationalActions(auth()->user());
-        $criticalUnread = $alerts->where('severity', 'critical')->whereNull('read_at');
-        $warningUnread = $alerts->where('severity', 'warning')->whereNull('read_at');
-        $infoAlerts = $alerts->where('severity', 'info');
+        $criticalUnread = $alertStats['critical_unread'];
+        $warningUnread = $alertStats['warning_unread'];
         $eventTypeLabels = [
             'chain_break' => 'Fault detected / likely chain break',
             'mikrotik_test_failed' => 'Gateway connection test failed',
@@ -62,17 +61,17 @@
 
                 <div class="macho-kpi">
                     <p class="text-sm text-gray-500">Critical</p>
-                    <p class="text-3xl font-bold text-red-700">{{ $alerts->where('severity', 'critical')->count() }}</p>
+                    <p class="text-3xl font-bold text-red-700">{{ $alertStats['critical'] }}</p>
                 </div>
 
                 <div class="macho-kpi">
                     <p class="text-sm text-gray-500">Warnings</p>
-                    <p class="text-3xl font-bold text-yellow-700">{{ $alerts->where('severity', 'warning')->count() }}</p>
+                    <p class="text-3xl font-bold text-yellow-700">{{ $alertStats['warning'] }}</p>
                 </div>
 
                 <div class="macho-kpi">
                     <p class="text-sm text-gray-500">Info / resolved</p>
-                    <p class="text-3xl font-bold text-cyan-700">{{ $infoAlerts->count() + $alerts->whereNotNull('read_at')->count() }}</p>
+                    <p class="text-3xl font-bold text-cyan-700">{{ $alertStats['handled'] }}</p>
                 </div>
             </div>
 
@@ -143,11 +142,11 @@
             <div class="macho-card overflow-hidden">
                 <div class="p-6">
                     @if ($alerts->count() === 0)
-                        <x-ui.empty-state
+                        <x-ui.empty-state label="Alerts"
                             title="No alerts yet"
                             message="Important fault detected, scan failed, gateway offline, free scan blocked, monitoring scan failed, and plan limit reached alerts will appear here in-app." />
                     @else
-                        <div class="macho-table overflow-x-auto">
+                        <div class="macho-table macho-table-stacked overflow-x-auto">
                             <table class="min-w-full text-sm">
                                 <thead class="bg-slate-50">
                                 <tr class="border-b">
@@ -167,7 +166,7 @@
                                 <tbody>
                                 @foreach ($alerts as $alert)
                                     <tr class="border-b {{ ! $alert->read_at && $alert->severity === 'critical' ? 'bg-red-50/70' : (! $alert->read_at ? 'bg-cyan-50/40' : '') }}">
-                                        <td class="py-3">
+                                        <td data-label="Status" class="py-3">
                                             @if ($alert->read_at)
                                                 <x-ui.status-badge status="read" />
                                             @else
@@ -175,7 +174,7 @@
                                             @endif
                                         </td>
 
-                                        <td class="py-3">
+                                        <td data-label="Severity" class="py-3">
                                             @if ($alert->severity === 'critical')
                                                 <x-ui.severity-badge severity="critical" />
                                             @elseif ($alert->severity === 'warning')
@@ -185,14 +184,14 @@
                                             @endif
                                         </td>
 
-                                        <td class="py-3 text-slate-600">{{ $eventTypeLabels[$alert->event_type] ?? ucfirst(str_replace('_', ' ', $alert->event_type)) }}</td>
-                                        <td class="py-3 font-semibold">{{ $alert->title }}</td>
-                                        <td class="py-3">{{ $alert->message }}</td>
-                                        <td class="py-3">{{ $alert->site?->name ?? 'N/A' }}</td>
-                                        <td class="py-3">{{ $alert->mikrotikDevice?->name ?? 'N/A' }}</td>
-                                        <td class="py-3">{{ $alert->related_type ? $alert->related_type . ' #' . $alert->related_id : 'N/A' }}</td>
-                                        <td class="py-3">{{ $alert->created_at->diffForHumans() }}</td>
-                                        <td class="py-3 text-right">
+                                        <td data-label="Escalation type" class="py-3 text-slate-600">{{ $eventTypeLabels[$alert->event_type] ?? ucfirst(str_replace('_', ' ', $alert->event_type)) }}</td>
+                                        <td data-label="Title" class="py-3 font-semibold">{{ $alert->title }}</td>
+                                        <td data-label="Message" class="py-3">{{ $alert->message }}</td>
+                                        <td data-label="Site" class="py-3">{{ $alert->site?->name ?? 'N/A' }}</td>
+                                        <td data-label="MikroTik" class="py-3">{{ $alert->mikrotikDevice?->name ?? 'N/A' }}</td>
+                                        <td data-label="Related" class="py-3">{{ $alert->related_type ? $alert->related_type . ' #' . $alert->related_id : 'N/A' }}</td>
+                                        <td data-label="Created" class="py-3">{{ $alert->created_at->diffForHumans() }}</td>
+                                        <td data-label="Action" class="py-3 text-right">
                                             <div class="macho-table-actions">
                                                 @if ($alert->related_type === 'NetworkFaultEvent' && $alert->site)
                                                     <a href="{{ route('sites.show', $alert->site) }}#fault-alerts"
@@ -236,6 +235,8 @@
                     @endif
                 </div>
             </div>
+
+            <x-ui.pagination :items="$alerts" />
         </div>
     </div>
 </x-app-layout>

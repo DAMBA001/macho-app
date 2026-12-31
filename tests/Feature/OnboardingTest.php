@@ -12,11 +12,12 @@ use App\Models\Site;
 use App\Models\User;
 use App\Services\OnboardingService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Concerns\BypassesTenancyOutsideRequests;
 use Tests\TestCase;
 
 class OnboardingTest extends TestCase
 {
-    use RefreshDatabase;
+    use BypassesTenancyOutsideRequests, RefreshDatabase;
 
     public function test_dashboard_shows_onboarding_checklist(): void
     {

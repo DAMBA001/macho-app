@@ -4,11 +4,12 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Concerns\BypassesTenancyOutsideRequests;
 use Tests\TestCase;
 
 class PublicLandingPageTest extends TestCase
 {
-    use RefreshDatabase;
+    use BypassesTenancyOutsideRequests, RefreshDatabase;
 
     public function test_public_homepage_has_product_positioning_and_auth_links(): void
     {
@@ -17,7 +18,8 @@ class PublicLandingPageTest extends TestCase
             ->assertSee('MikroTik and AP chain monitoring for small ISPs')
             ->assertSee('Detect offline APs, monitor gateway health')
             ->assertSee('Read-only by design')
-            ->assertSee('demo@macho.test')
+            ->assertDontSee('demo@macho.test')
+            ->assertDontSee('Try demo account')
             ->assertSee(route('login'), false)
             ->assertSee(route('register'), false);
     }

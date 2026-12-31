@@ -17,10 +17,11 @@ class ScanController extends Controller
                 'detectedDevices as likely_aps_count' => function ($query) {
                     $query->where('device_category', 'likely_ap');
                 },
-                'faultDetections',
+                'faultDetections' => fn ($query) => $query->where('fault_type', '!=', 'healthy'),
             ])
             ->latest()
-            ->get();
+            ->latest('id')
+            ->paginate(config('monitoring.per_page'));
 
         return view('scans.index', [
             'scanResults' => $scanResults,

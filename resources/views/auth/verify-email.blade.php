@@ -1,15 +1,20 @@
 <x-guest-layout>
-    <div class="mb-4 text-sm text-gray-600">
-        {{ __('Thanks for signing up! Before getting started, could you verify your email address by clicking on the link we just emailed to you? If you didn\'t receive the email, we will gladly send you another.') }}
+    <h2 class="text-lg font-semibold text-gray-900">Check your email</h2>
+    <div class="mt-1 mb-4 text-sm text-gray-600">
+        Open the verification link sent to <span class="font-semibold text-gray-900">{{ auth()->user()->email }}</span> to continue. If it has not arrived, we can send another.
     </div>
 
     @if (session('status') == 'verification-link-sent')
         <div class="mb-4 font-medium text-sm text-green-600">
-            {{ __('A new verification link has been sent to the email address you provided during registration.') }}
+            A new verification link has been sent.
+        </div>
+    @elseif (session('status') == 'verification-link-failed')
+        <div class="mb-4 font-medium text-sm text-red-600">
+            We could not send the email right now. Please try again shortly.
         </div>
     @endif
 
-    <div class="mt-4 flex items-center justify-between">
+    <div class="mt-4 flex flex-wrap items-center justify-between gap-3">
         <form method="POST" action="{{ route('verification.send') }}">
             @csrf
 
@@ -28,4 +33,6 @@
             </button>
         </form>
     </div>
+
+    <a href="{{ route('profile.edit') }}" class="mt-4 inline-block text-sm text-gray-600 underline">Wrong address? Change your email</a>
 </x-guest-layout>
